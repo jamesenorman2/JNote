@@ -1,10 +1,14 @@
 import MiniSearch from 'minisearch';
 import { indexNodes, pathTo } from '../model/tree';
-import type { BodyRec, NodeRec } from '../store/db';
+import type { BodyRec, ExtractedRec, NodeRec } from '../store/db';
 
 export interface SearchDoc {
   /** Page node id. */
   id: string;
+  /** The page's permanent id (names its attachment folder). */
+  pageId?: string;
+  /** Text read from files attached to the page. */
+  attachments: Array<{ name: string; text: string }>;
   title: string;
   body: string;
   tags: string[];
@@ -41,7 +45,9 @@ export function normalizeTag(t: string): string {
 }
 
 /** One document per page that is in the tree (not deleted). */
-export function buildDocs(nodes: NodeRec[], bodies: Map<string, BodyRec>, rootId: string): SearchDoc[] {
+export function buildDocs(nodes: NodeRec[], bodies: Map<string, BodyRec>, rootId: string, extracted: ExtractedRec[] = []): SearchDoc[] {
+  const byPage = new Map<string, Array<{ name: string; text: string }>>();
+  for (const e of extracted) if (e.text) byPage.set(e.pageId, [...(byPage.get(e.pageId) ?? []), { name: e.name, text: e.text }]);
   const ix = indexNodes(nodes, rootId);
   const docs: SearchDoc[] = [];
   for (const n of nodes) {
@@ -51,6 +57,8 @@ export function buildDocs(nodes: NodeRec[], bodies: Map<string, BodyRec>, rootId
     const folders = path.slice(0, -1);
     docs.push({
       id: n.id,
+      pageId: n.meta?.id,
+      attachments: (n.meta?.id && byPage.get(n.meta.id)) || [],
       title: n.meta?.title ?? n.name,
       body: plainText(bodies.get(n.id)?.body ?? ''),
       tags: (n.meta?.tags ?? []).map(normalizeTag),
@@ -64,15 +72,15 @@ export function buildDocs(nodes: NodeRec[], bodies: Map<string, BodyRec>, rootId
 }
 
 export class SearchIndex {
-  private ms = new MiniSearch<SearchDoc & { tagText: string }>({
-    fields: ['title', 'body', 'tagText', 'where'],
+  private ms = new MiniSearch<SearchDoc & { tagText: string; attachmentText: string }>({
+    fields: ['title', 'body', 'tagText', 'where', 'attachmentText'],
     storeFields: [],
-    searchOptions: { boost: { title: 3, tagText: 2, where: 0.5 }, prefix: true, fuzzy: 0.15, combineWith: 'AND' },
+    searchOptions: { boost: { title: 3, tagText: 2, where: 0.5, attachmentText: 0.6 }, prefix: true, fuzzy: 0.15, combineWith: 'AND' },
   });
   private byId = new Map<string, SearchDoc>();
 
   constructor(docs: SearchDoc[]) {
-    this.ms.addAll(docs.map((d) => ({ ...d, tagText: d.tags.join(' ') })));
+    this.ms.addAll(docs.map((d) => ({ ...d, tagText: d.tags.join(' '), attachmentText: d.attachments.map((a) => a.text).join(' ') })));
     for (const d of docs) this.byId.set(d.id, d);
   }
 
@@ -96,7 +104,10 @@ export class SearchIndex {
     const res = this.ms.search(q, { filter: (r) => ok(this.byId.get(r.id as string)!) });
     return res.slice(0, limit).map((r) => {
       const doc = this.byId.get(r.id as string)!;
-      return { doc, score: r.score, snippet: snippetFor(doc.body, Object.keys(r.match)) };
+      const terms = Object.keys(r.match);
+      const inBody = terms.some((t) => doc.body.toLowerCase().includes(t.toLowerCase()));
+      const att = !inBody && doc.attachments.find((a) => terms.some((t) => a.text.toLowerCase().includes(t.toLowerCase())));
+      return { doc, score: r.score, snippet: att ? `📎 ${att.name}: ${snippetFor(att.text, terms)}` : snippetFor(doc.body, terms) };
     });
   }
 }

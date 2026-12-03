@@ -37,8 +37,36 @@ describe('search', () => {
     expect(tagSummary(idx.docs).map((t) => [t.tag, t.docs.length])).toEqual([['finance', 2], ['q4', 1]]);
     expect(openTodos(nodes, bodies, 'root')).toEqual([{ id: 'p1', title: 'Budget review', where: 'Work / Plans', text: 'email accounts' }]);
   });
+  it('finds text that is only inside an attachment and says which file', () => {
+    const withAtt = new SearchIndex(buildDocs(nodes, bodies, 'root', [
+      { id: 'm-p3/scan.pdf', pageId: 'm-p3', name: 'scan.pdf', text: 'invoice number 4471 for the boiler', method: 'pdf', at: '' },
+    ]));
+    const r = withAtt.search('boiler');
+    expect(r.map((h) => h.doc.id)).toEqual(['p3']);
+    expect(r[0].snippet).toContain('📎 scan.pdf');
+    expect(r[0].snippet).toContain('boiler');
+  });
   it('normalises tags and strips markdown', () => {
     expect(normalizeTag(' #Big Idea ')).toBe('big-idea');
     expect(plainText('## Hi [a](http://x) **b**')).not.toContain('http');
+  });
+});
+
+import { FakeDrive } from '../test/fakeDrive';
+import { searchAttachmentsOnDrive } from './remote';
+
+describe('search inside attachments via Drive', () => {
+  it('maps Drive full-text hits in _attachments/<page id>/ back to their pages', async () => {
+    const drive = new FakeDrive();
+    const nb = drive.addFolder('root', 'Work');
+    const sec = drive.addFolder(nb, 'Plans');
+    const att = drive.addFolder(sec, '_attachments');
+    const pdir = drive.addFolder(att, 'm-p1');
+    drive.addFile(pdir, 'contract.pdf', 'termination clause 90 days');
+    const stray = drive.addFolder('root', 'Elsewhere');
+    drive.addFile(stray, 'other.txt', 'termination clause');
+    const docs = buildDocs(nodes, bodies, 'root');
+    const hits = await searchAttachmentsOnDrive(drive, 'termination clause', docs);
+    expect(hits.map((h) => [h.doc.id, h.fileName])).toEqual([['p1', 'contract.pdf']]);
   });
 });

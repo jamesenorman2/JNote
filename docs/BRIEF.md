@@ -170,7 +170,7 @@ layout: flow          # or: canvas
 | **0. Setup** | Repo skeleton, Google Cloud project and sign-in, `JNote` folder created, Vercel project | James can sign in, and the app lists the `JNote` folder |
 | **1. Core notebook** (shipped; images and attachments, drag-and-drop and move-between-sections moved to Phase 2/3) | Hierarchy UI, flow editor, Markdown read/write in Drive, offline store and sync, external-change detection | James can create and edit pages on PC and phone, offline too, and edits Claude makes in Drive show up |
 | **2. Import** | Windows exporter, converter, upload, reconciliation report | A trial notebook imports with 0 count mismatches |
-| **3. Must-haves** | Search including attachment text and OCR, tags summary, history, recycle bin, print and PDF | The full library is searchable offline on the phone |
+| **3. Must-haves** (built; see notes below) | Search including attachment text and OCR, tags summary, history, recycle bin, print and PDF | The full library is searchable offline on the phone |
 | **4. Full migration** | Run the import on everything, reconcile, spot-check, cut over | OneNote set to read-only |
 | **5. Canvas and capture** | Canvas pages, email capture script, web and phone capture, daily notes | Imported canvas pages render with their layout; captures arrive in `Inbox/` |
 | **6. AI** | Ask my notes, tidy and summarise, Vercel AI function | Answers cite the correct pages |
@@ -202,3 +202,11 @@ Phase 4 (full migration) deliberately comes **before** the canvas and AI phases.
 1. James reviews this brief and confirms or changes it.
 2. Phase 0: Claude scaffolds the repo, and James creates the Google Cloud project with step-by-step guidance (about 15 minutes).
 3. Phase 2 can start alongside Phase 1, because the importer runs on its own on James's Windows PC.
+
+
+## Phase 3 notes (as built)
+- Attachment text is read on the device for files it holds (imported or opened here); results are cached locally, not yet in `.jnote/extracted/`. Online, Drive's own full-text search covers PDFs and images for everything else.
+- OCR (English) uses Tesseract.js, which downloads its engine on first use, so it runs only online. Old binary Office files (.doc, .xls, .ppt) are not read.
+- Deleted items go to `.jnote/trash`; "Remove" there sends the item to Drive's own bin (30 days). Items never synced are simply deleted.
+- Page history relies on Drive's revisions, which Drive prunes after about 30 days unless a version is kept forever.
+- PDF export is the browser's print dialog ("Save as PDF").

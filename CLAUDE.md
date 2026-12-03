@@ -26,5 +26,14 @@
   Imported pages carry `onenote_id` (re-runs skip them). The XML handling is written from OneNote's documented schema and is
   not yet validated on real data. See `docs/IMPORT-ONENOTE.md`.
 
+## Phase 3 features (search, bin, history, print)
+- Search: `src/search/` (MiniSearch over page title/body/tags/attachment text, built in memory when the Find panel opens);
+  attachment text is read on-device by `indexer.ts`/`extract.ts` (text, PDF via pdf.js, docx/xlsx/pptx via fflate, images via
+  Tesseract OCR) into the Dexie `extracted` table; online, `remote.ts` also asks Drive's `fullText` search.
+- Bin: deleting moves the Drive file into `.jnote/trash` (appProperties record origin); `SyncEngine` ignores the root `.jnote`
+  folder entirely; `src/store/bin.ts` lists/restores/purges (purge = Drive's own bin).
+- History: `src/store/history.ts` uses Drive revisions (list, preview, restore as a new edit, keepForever).
+- Print: `src/export/print.ts` renders pages to a `#print-root` layer and calls `window.print()` (PDF via the print dialog).
+
 ## Commands
 - `npm run dev` / `npm test` / `npm run build`

@@ -23,6 +23,8 @@ export default defineConfig({
       workbox: {
         // Google APIs are never cached by the service worker; offline data comes from IndexedDB (Phase 1).
         navigateFallbackDenylist: [/^\/api\//],
+        // The PDF reader's worker is large and only needed when reading PDFs: cache it the first time it is used.
+        runtimeCaching: [{ urlPattern: /\/assets\/pdf\.worker.*\.mjs$/, handler: 'CacheFirst', options: { cacheName: 'pdf-worker' } }],
       },
     }),
   ],

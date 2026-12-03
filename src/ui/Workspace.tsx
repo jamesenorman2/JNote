@@ -10,6 +10,7 @@ import { FindView } from './FindView';
 import { BinView } from './BinView';
 import { HistoryView } from './HistoryView';
 import { printPages, type PrintablePage } from '../export/print';
+import { indexAttachments } from '../search/indexer';
 
 const NAV_KEY = 'jnote.nav';
 
@@ -68,6 +69,15 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   const r = useMemo(() => resolveNav(ix, current), [ix, current]);
 
   useEffect(() => localStorage.setItem(NAV_KEY, JSON.stringify(nav)), [nav]);
+
+  // Quietly read the text of attachments on this device (PDF, Office, pictures) so search can find it.
+  const blobCount = useLiveQuery(() => ws.db.blobs.count(), [ws]);
+  useEffect(() => {
+    if (!blobCount) return;
+    let stop = false;
+    const t = setTimeout(() => void indexAttachments(ws.db, {}, undefined, () => stop).catch(() => {}), 4000);
+    return () => { stop = true; clearTimeout(t); };
+  }, [ws, blobCount]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -169,7 +179,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
 
       {find && (
         <div className="overlay">
-          <FindView ws={ws} initialTab={find.tab} initialTag={find.tag} onOpen={openPage} onClose={() => setFind(null)} />
+          <FindView ws={ws} drive={session.drive} initialTab={find.tab} initialTag={find.tag} onOpen={openPage} onClose={() => setFind(null)} />
         </div>
       )}
 

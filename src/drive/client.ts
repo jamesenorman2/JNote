@@ -59,6 +59,8 @@ export interface DriveApi {
   rename(fileId: string, name: string): Promise<DriveFile>;
   move(fileId: string, fromParentId: string, toParentId: string, appProperties?: Record<string, string>): Promise<DriveFile>;
   trash(fileId: string): Promise<void>;
+  /** Files anywhere in Drive whose content (including text Drive reads out of PDFs and images) contains the words. */
+  searchFullText(query: string, limit?: number): Promise<DriveFile[]>;
   listRevisions(fileId: string): Promise<DriveRevision[]>;
   downloadRevisionText(fileId: string, revisionId: string): Promise<string>;
   setRevisionKeep(fileId: string, revisionId: string, keep: boolean): Promise<void>;
@@ -272,6 +274,16 @@ export class DriveClient implements DriveApi {
   /** Move to Drive's bin (recoverable). Never permanently deletes. */
   async trash(fileId: string): Promise<void> {
     await this.patchMetadata(fileId, { trashed: true });
+  }
+
+  async searchFullText(query: string, limit = 30): Promise<DriveFile[]> {
+    const params = new URLSearchParams({
+      q: `fullText contains ${quote(query)} and trashed = false and mimeType != ${quote(FOLDER_MIME)}`,
+      pageSize: String(limit),
+      fields: `files(${FILE_FIELDS})`,
+      spaces: 'drive',
+    });
+    return (await this.request<{ files: DriveFile[] }>(`${API}/files?${params}`)).files;
   }
 
   async listRevisions(fileId: string): Promise<DriveRevision[]> {

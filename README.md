@@ -35,3 +35,9 @@ npm run build
 
 ## Importing from OneNote
 See `docs/IMPORT-ONENOTE.md`.
+
+## Using JNote
+- **Search** (Ctrl+K): all pages, tags, to-dos, and text inside attachments. **Tags** and open **to-dos** are summarised in the same panel.
+- **Bin**: deleted pages and sections are kept in `.jnote/trash` until you remove them.
+- **Page history** (clock button): Drive's saved versions, with restore and keep forever.
+- **Print** (printer buttons): print a page or section; choose "Save as PDF" in the print dialog for a PDF.

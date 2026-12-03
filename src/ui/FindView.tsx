@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Workspace } from '../auth/session';
-import { buildDocs, openTodos, SearchIndex, tagSummary, type SearchDoc } from '../search';
-import type { BodyRec, NodeRec } from '../store/db';
+import type { DriveApi } from '../drive/client';
+import { buildDocs, openTodos, searchAttachmentsOnDrive, SearchIndex, tagSummary, type RemoteHit, type SearchDoc } from '../search';
+import type { BodyRec, ExtractedRec, NodeRec } from '../store/db';
 
 type Tab = 'search' | 'tags' | 'todos';
 
-export function FindView({ ws, initialTab = 'search', initialTag, onOpen, onClose }: {
-  ws: Workspace; initialTab?: Tab; initialTag?: string; onOpen: (pageNodeId: string) => void; onClose: () => void;
+export function FindView({ ws, drive, initialTab = 'search', initialTag, onOpen, onClose }: {
+  ws: Workspace; drive: DriveApi; initialTab?: Tab; initialTag?: string; onOpen: (pageNodeId: string) => void; onClose: () => void;
 }) {
   const [tab, setTab] = useState<Tab>(initialTab);
-  const [data, setData] = useState<{ nodes: NodeRec[]; bodies: Map<string, BodyRec> }>();
+  const [data, setData] = useState<{ nodes: NodeRec[]; bodies: Map<string, BodyRec>; extracted: ExtractedRec[]; pendingFiles: number }>();
   const [q, setQ] = useState('');
   const [nb, setNb] = useState('');
   const [sec, setSec] = useState('');
@@ -19,19 +20,31 @@ export function FindView({ ws, initialTab = 'search', initialTag, onOpen, onClos
   useEffect(() => {
     let live = true;
     void (async () => {
-      const [nodes, bodies] = await Promise.all([ws.db.nodes.toArray(), ws.db.bodies.toArray()]);
-      if (live) setData({ nodes, bodies: new Map(bodies.map((b) => [b.id, b])) });
+      const [nodes, bodies, extracted, blobs] = await Promise.all([ws.db.nodes.toArray(), ws.db.bodies.toArray(), ws.db.extracted.toArray(), ws.db.blobs.count()]);
+      if (live) setData({ nodes, bodies: new Map(bodies.map((b) => [b.id, b])), extracted, pendingFiles: Math.max(0, blobs - extracted.length) });
     })();
     return () => { live = false; };
   }, [ws]);
   useEffect(() => input.current?.focus(), [tab]);
 
-  const index = useMemo(() => data && new SearchIndex(buildDocs(data.nodes, data.bodies, ws.rootId)), [data, ws.rootId]);
+  const index = useMemo(() => data && new SearchIndex(buildDocs(data.nodes, data.bodies, ws.rootId, data.extracted)), [data, ws.rootId]);
   const docs = index?.docs ?? [];
   const notebooks = useMemo(() => [...new Map(docs.map((d) => [d.notebookId, d.where.split(' / ')[0]])).entries()], [docs]);
   const sections = useMemo(() => [...new Map(docs.filter((d) => !nb || d.notebookId === nb).map((d) => [d.sectionId, d.where])).entries()], [docs, nb]);
   const tags = useMemo(() => tagSummary(docs), [docs]);
   const todos = useMemo(() => (data ? openTodos(data.nodes, data.bodies, ws.rootId) : []), [data, ws.rootId]);
+  const [remote, setRemote] = useState<RemoteHit[]>([]);
+  useEffect(() => {
+    setRemote([]);
+    const term = q.trim();
+    if (!index || term.length < 3 || !navigator.onLine) return;
+    let live = true;
+    const t = setTimeout(() => {
+      searchAttachmentsOnDrive(drive, term, index.docs).then((r) => live && setRemote(r), () => {});
+    }, 600);
+    return () => { live = false; clearTimeout(t); };
+  }, [q, index, drive]);
+
   const hits = useMemo(() => index?.search(q, { notebookId: nb || undefined, sectionId: sec || undefined, tag: tag || undefined }) ?? [], [index, q, nb, sec, tag]);
 
   const row = (d: SearchDoc, snippet?: string) => (
@@ -79,6 +92,17 @@ export function FindView({ ws, initialTab = 'search', initialTag, onOpen, onClos
           </div>
           <p className="muted">{q.trim() ? `${hits.length} result(s)` : 'Most recently edited'}</p>
           <ul className="plain">{hits.map((h) => row(h.doc, h.snippet))}</ul>
+          {(() => {
+            const seen = new Set(hits.map((h) => h.doc.id));
+            const extra = remote.filter((r) => !seen.has(r.doc.id) && (!nb || r.doc.notebookId === nb) && (!sec || r.doc.sectionId === sec) && (!tag || r.doc.tags.includes(tag)));
+            return extra.length > 0 && (
+              <>
+                <p className="muted">Also found inside attachments (searched by Google Drive):</p>
+                <ul className="plain">{extra.map((r) => row(r.doc, `📎 ${r.fileName}`))}</ul>
+              </>
+            );
+          })()}
+          {data.pendingFiles > 0 && <p className="muted">{data.pendingFiles} attached file(s) on this device are still being read for search.</p>}
         </>
       )}
 

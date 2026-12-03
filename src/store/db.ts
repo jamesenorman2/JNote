@@ -35,6 +35,17 @@ export interface BodyRec {
   rev: number;
 }
 
+/** Text pulled out of an attachment so it can be searched. `text` is empty when nothing could be read. */
+export interface ExtractedRec {
+  /** Same id as the BlobRec it came from. */
+  id: string;
+  pageId: string;
+  name: string;
+  text: string;
+  method: string;
+  at: string;
+}
+
 /** A file attached to a page (image, PDF, …), kept on this device and mirrored to Drive. */
 export interface BlobRec {
   /** `${pageMetaId}/${fileName}` */
@@ -54,6 +65,7 @@ export class JNoteDB extends Dexie {
   bodies!: Table<BodyRec, string>;
   kv!: Table<{ key: string; value: unknown }, string>;
   blobs!: Table<BlobRec, string>;
+  extracted!: Table<ExtractedRec, string>;
 
   constructor(name: string) {
     super(name);
@@ -67,6 +79,13 @@ export class JNoteDB extends Dexie {
       bodies: 'id',
       kv: 'key',
       blobs: 'id, pageId, dirty',
+    });
+    this.version(3).stores({
+      nodes: 'id, parentId, kind, dirty',
+      bodies: 'id',
+      kv: 'key',
+      blobs: 'id, pageId, dirty',
+      extracted: 'id, pageId',
     });
   }
 

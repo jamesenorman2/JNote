@@ -148,6 +148,14 @@ export class FakeDrive implements DriveApi {
     this.net('trash');
     this.remove(id);
   }
+  async searchFullText(query: string, limit = 30): Promise<DriveFile[]> {
+    this.net('searchFullText');
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    return [...this.files.values()]
+      .filter((f) => !f.trashed && f.mimeType !== FOLDER_MIME && words.every((w) => `${f.name} ${f.content}`.toLowerCase().includes(w)))
+      .slice(0, limit)
+      .map((f) => this.view(f));
+  }
   async listRevisions(id: string): Promise<DriveRevision[]> {
     this.net('listRevisions');
     this.get(id);
