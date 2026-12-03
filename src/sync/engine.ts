@@ -8,6 +8,7 @@ import {
 } from '../drive/client';
 import { isLocalId, localId, ulid } from '../lib/id';
 import { ATTACHMENTS_DIR } from '../model/attachments';
+import { APP_DIR, TRASH_DIR, trashProps } from '../model/bin';
 import { fileNameFromTitle, isPageFile, parsePage, serializePage, stripExt, uniqueName } from '../model/page';
 import { parseSidecar, serializeSidecar, sidecarFileName, SIDECAR_NAMES } from '../model/sidecar';
 import type { JNoteDB, NodeRec } from '../store/db';
@@ -177,7 +178,7 @@ export class SyncEngine {
       await pool(level, 4, async (folderId) => {
         for (const f of await this.drive.listChildren(folderId)) {
           if (f.mimeType === FOLDER_MIME) {
-            if (f.name === ATTACHMENTS_DIR) continue; // attachment files are fetched on demand, not shown as a section
+            if (f.name === ATTACHMENTS_DIR || (folderId === this.rootId && f.name === APP_DIR)) continue; // attachment files are fetched on demand, not shown as a section
             seen.add(f.id);
             await this.upsertFolder(f);
             nextLevel.push(f.id);
@@ -230,7 +231,7 @@ export class SyncEngine {
       return false;
     }
     if (f.mimeType === FOLDER_MIME) {
-      if (f.name === ATTACHMENTS_DIR) return true;
+      if (f.name === ATTACHMENTS_DIR || (parentId === this.rootId && f.name === APP_DIR)) return true;
       const isNew = !(await this.db.nodes.get(f.id));
       await this.upsertFolder(f);
       if (isNew) newFolders.push(f.id);
@@ -507,14 +508,40 @@ export class SyncEngine {
     });
   }
 
+  /** The `.jnote/trash` folder in Drive, created if needed. */
+  async trashFolderId(): Promise<string> {
+    const cached = await this.db.getKv<string>('trashFolderId');
+    if (cached) return cached;
+    const dot = (await this.drive.findFolder(this.rootId, APP_DIR)) ?? (await this.drive.createFolder(this.rootId, APP_DIR));
+    const trash = (await this.drive.findFolder(dot.id, TRASH_DIR)) ?? (await this.drive.createFolder(dot.id, TRASH_DIR));
+    await this.db.setKv('trashFolderId', trash.id);
+    return trash.id;
+  }
+
+  private async pathNames(node: NodeRec): Promise<string> {
+    const names: string[] = [];
+    for (let cur = await this.db.nodes.get(node.parentId); cur && cur.id !== this.rootId; cur = await this.db.nodes.get(cur.parentId)) names.unshift(cur.name);
+    return names.join(' / ');
+  }
+
+  /** Deleted items are moved into `.jnote/trash` (kept until someone empties it), not into Drive's 30-day bin. */
   private async pushTrash(): Promise<void> {
     const todo = await this.db.nodes.filter((n) => n.dirty === 'trash').toArray();
     for (const n of todo) {
       if (!isLocalId(n.id)) {
+        const props = trashProps(n.kind, n.parentId, await this.pathNames(n), this.now());
         try {
-          await this.drive.trash(n.id);
+          await this.drive.move(n.id, n.parentId, await this.trashFolderId(), props);
         } catch (e) {
-          if (!(e instanceof DriveError && e.status === 404)) throw e;
+          if (e instanceof DriveError && e.status === 404) {
+            // Either the item is already gone, or our cached trash folder was deleted: forget it and check once more.
+            await this.db.kv.delete('trashFolderId');
+            try {
+              await this.drive.move(n.id, n.parentId, await this.trashFolderId(), props);
+            } catch (e2) {
+              if (!(e2 instanceof DriveError && e2.status === 404)) throw e2;
+            }
+          } else throw e;
         }
       }
       await this.db.removeSubtree(n.id);

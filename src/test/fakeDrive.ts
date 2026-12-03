@@ -9,6 +9,7 @@ interface FFile {
   blob?: Blob;
   version: number;
   trashed: boolean;
+  appProperties?: Record<string, string>;
 }
 
 /** In-memory stand-in for Drive that implements what the sync engine needs, including the changes feed. */
@@ -34,7 +35,7 @@ export class FakeDrive implements DriveApi {
     this.log.push({ seq: ++this.seq, id: f.id });
   }
   private view(f: FFile): DriveFile {
-    return { id: f.id, name: f.name, mimeType: f.mimeType, parents: [...f.parents], version: String(f.version), trashed: f.trashed };
+    return { id: f.id, name: f.name, mimeType: f.mimeType, parents: [...f.parents], version: String(f.version), trashed: f.trashed, appProperties: f.appProperties };
   }
   private get(id: string): FFile {
     const f = this.files.get(id);
@@ -126,9 +127,10 @@ export class FakeDrive implements DriveApi {
     this.touch(this.get(id));
     return this.view(this.get(id));
   }
-  async move(id: string, from: string, to: string): Promise<DriveFile> {
+  async move(id: string, from: string, to: string, appProperties?: Record<string, string>): Promise<DriveFile> {
     this.net('move');
     const f = this.get(id);
+    if (appProperties) f.appProperties = { ...f.appProperties, ...appProperties };
     f.parents = f.parents.filter((p) => p !== from).concat(to);
     this.touch(f);
     return this.view(f);

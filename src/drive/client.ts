@@ -18,6 +18,8 @@ export interface DriveFile {
   version?: string;
   parents?: string[];
   trashed?: boolean;
+  /** Small key/value tags JNote sets on files (e.g. where a deleted item came from). */
+  appProperties?: Record<string, string>;
 }
 
 export interface DriveChange {
@@ -47,7 +49,7 @@ export interface DriveApi {
   createTextFile(parentId: string, name: string, content: string, mimeType?: string): Promise<DriveFile>;
   updateTextFile(fileId: string, content: string, mimeType?: string): Promise<DriveFile>;
   rename(fileId: string, name: string): Promise<DriveFile>;
-  move(fileId: string, fromParentId: string, toParentId: string): Promise<DriveFile>;
+  move(fileId: string, fromParentId: string, toParentId: string, appProperties?: Record<string, string>): Promise<DriveFile>;
   trash(fileId: string): Promise<void>;
   getStartPageToken(): Promise<string>;
   listChanges(pageToken: string): Promise<ChangesPage>;
@@ -79,7 +81,7 @@ export function quote(value: string): string {
   return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 }
 
-const FILE_FIELDS = 'id,name,mimeType,modifiedTime,size,webViewLink,version,parents,trashed';
+const FILE_FIELDS = 'id,name,mimeType,modifiedTime,size,webViewLink,version,parents,trashed,appProperties';
 
 export class DriveClient implements DriveApi {
   constructor(
@@ -251,9 +253,9 @@ export class DriveClient implements DriveApi {
     return this.patchMetadata(fileId, { name });
   }
 
-  move(fileId: string, fromParentId: string, toParentId: string): Promise<DriveFile> {
+  move(fileId: string, fromParentId: string, toParentId: string, appProperties?: Record<string, string>): Promise<DriveFile> {
     const q = `&addParents=${encodeURIComponent(toParentId)}&removeParents=${encodeURIComponent(fromParentId)}`;
-    return this.patchMetadata(fileId, {}, q);
+    return this.patchMetadata(fileId, appProperties ? { appProperties } : {}, q);
   }
 
   /** Move to Drive's bin (recoverable). Never permanently deletes. */

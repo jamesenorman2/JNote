@@ -7,6 +7,7 @@ import type { SyncStatus } from '../sync/engine';
 import { PageEditor } from './PageEditor';
 import { ImportView } from './ImportView';
 import { FindView } from './FindView';
+import { BinView } from './BinView';
 
 const NAV_KEY = 'jnote.nav';
 
@@ -53,6 +54,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   const nodes = useLiveQuery(() => ws.db.nodes.toArray(), [ws]);
   const [nav, setNav] = useState<Nav>(loadNav);
   const [importing, setImporting] = useState(false);
+  const [showBin, setShowBin] = useState(false);
   const [find, setFind] = useState<{ tab?: 'search' | 'tags' | 'todos'; tag?: string } | null>(null);
   const [mobilePane, setMobilePane] = useState<'pages' | 'editor'>('pages');
 
@@ -101,7 +103,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     if (name) await ws.repo.renameFolder(id, name);
   }
   async function remove(id: string, what: string, name: string) {
-    if (!confirm(`Delete ${what} "${name}"? It moves to the Drive bin, where it can be restored.`)) return;
+    if (!confirm(`Delete ${what} "${name}"? It moves to the Bin, where it can be restored.`)) return;
     await ws.repo.deleteNode(id);
   }
 
@@ -144,6 +146,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         <SyncBadge status={status} onSignIn={() => session.auth.signIn().then(() => ws.engine.sync()).catch(() => {})} />
         <button className="ghost" title="Search (Ctrl+K)" onClick={() => setFind({ tab: 'search' })}>Search</button>
         <button className="ghost" title="Tags and to-dos" onClick={() => setFind({ tab: 'tags' })}>Tags</button>
+        <button className="ghost" title="Deleted pages and sections" onClick={() => setShowBin(true)}>Bin</button>
         <button className="ghost" onClick={() => setImporting(true)}>Import</button>
         <button className="ghost" onClick={onSignOut}>Sign out</button>
       </header>
@@ -151,6 +154,12 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
       {find && (
         <div className="overlay">
           <FindView ws={ws} initialTab={find.tab} initialTag={find.tag} onOpen={openPage} onClose={() => setFind(null)} />
+        </div>
+      )}
+
+      {showBin && (
+        <div className="overlay">
+          <BinView ws={ws} onClose={() => setShowBin(false)} />
         </div>
       )}
 

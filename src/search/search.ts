@@ -47,7 +47,7 @@ export function buildDocs(nodes: NodeRec[], bodies: Map<string, BodyRec>, rootId
   for (const n of nodes) {
     if (n.kind !== 'page' || n.dirty === 'trash') continue;
     const path = pathTo(ix, n.id);
-    if (path.length < 2 || path[0].kind !== 'folder') continue; // not under a notebook
+    if (path.length < 2 || path[0].kind !== 'folder' || path[0].name === '.jnote') continue; // not under a notebook
     const folders = path.slice(0, -1);
     docs.push({
       id: n.id,
