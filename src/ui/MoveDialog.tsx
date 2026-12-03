@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { Index } from '../model/tree';
 import { pathTo } from '../model/tree';
 
-/** Pick a folder to move a page into. Lists every notebook, section group and section as a path. */
+/** Pick a folder to move a page into. Lists every folder as a path. */
 export function MoveDialog({ ix, currentFolderId, onPick, onClose }: { ix: Index; currentFolderId: string; onPick: (folderId: string) => void; onClose: () => void }) {
   const [q, setQ] = useState('');
   const folders = useMemo(

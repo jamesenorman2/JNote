@@ -90,7 +90,7 @@ describe('ensureJNoteRoot', () => {
     const jnote = folderIn('ai', 'JNote')!;
     const dotJnote = folderIn(jnote.id, '.jnote')!;
     expect(folderIn(jnote.id, 'Inbox')).toBeTruthy();
-    expect(folderIn(jnote.id, 'Daily')).toBeTruthy();
+    expect(folderIn(jnote.id, 'Daily')).toBeFalsy();
     for (const sub of ['trash', 'extracted', 'import-report', 'archive']) {
       expect(folderIn(dotJnote.id, sub), sub).toBeTruthy();
     }

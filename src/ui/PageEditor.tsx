@@ -11,8 +11,14 @@ import { parseBoxes } from '../model/canvas';
 import { dialogs } from './dialogs';
 
 export function PageEditor({ ws, pageId }: { ws: Workspace; pageId: string }) {
-  const node = useLiveQuery(() => ws.db.nodes.get(pageId), [pageId]);
-  const bodyRec = useLiveQuery(() => ws.db.bodies.get(pageId), [pageId]);
+  // One query for both, so the page and its text always belong together (two separate queries can briefly show
+  // the new page's title with the previous page's text, and typing then would overwrite the new page with it).
+  const data = useLiveQuery(async () => {
+    const [node, body] = await Promise.all([ws.db.nodes.get(pageId), ws.db.bodies.get(pageId)]);
+    return { node, body };
+  }, [pageId]);
+  const node = data?.node;
+  const bodyRec = data?.body;
   const [loadError, setLoadError] = useState<string>();
 
   useEffect(() => {

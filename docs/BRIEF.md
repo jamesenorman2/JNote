@@ -42,7 +42,7 @@ JNote is a personal replacement for Microsoft OneNote. It runs in the browser on
 | 14 | Users | Just James, with view-only sharing |
 | 15 | Hosting | A web app you can install, plus a packaged Windows desktop app later |
 | 16 | Must-haves for v1 | Search and tags; history and recycle bin; capture (email and web) and export (print and PDF) |
-| 17 | Extras | Ask my notes (AI); AI tidy and summarise; daily notes |
+| 17 | Extras | Ask my notes (AI); AI tidy and summarise |
 | 18 | Deep search | Search all of it, including PDFs, Office files and text inside images (OCR) |
 | 19 | Budget | Free hosting. AI uses James's own Claude API key, paid per use |
 | 20 | Stack | Claude's choice (see §6) |

@@ -16,10 +16,14 @@ export interface SearchDoc {
   where: string;
   notebookId: string;
   sectionId: string;
+  /** Every folder the page sits in, outermost first (parallel to the parts of `where`). */
+  folderIds: string[];
   modified?: string;
 }
 
 export interface SearchFilter {
+  /** Only pages somewhere inside this folder (at any depth). */
+  folderId?: string;
   notebookId?: string;
   sectionId?: string;
   tag?: string;
@@ -45,6 +49,27 @@ export function normalizeTag(t: string): string {
   return t.trim().replace(/^#+/, '').toLowerCase().replace(/\s+/g, '-');
 }
 
+/** The searchable record for one page, or undefined if it is not under a top-level folder (e.g. the app's own folder). */
+export function docForPage(ix: ReturnType<typeof indexNodes>, n: NodeRec, plainBody: string, attachments: SearchDoc['attachments']): SearchDoc | undefined {
+  if (n.kind !== 'page' || n.dirty === 'trash') return undefined;
+  const path = pathTo(ix, n.id);
+  if (path.length < 2 || path[0].kind !== 'folder' || path[0].name === '.jnote') return undefined; // not under a top-level folder
+  const folders = path.slice(0, -1);
+  return {
+    id: n.id,
+    pageId: n.meta?.id,
+    attachments,
+    title: n.meta?.title ?? n.name,
+    body: plainBody,
+    tags: (n.meta?.tags ?? []).map(normalizeTag),
+    where: folders.map((f) => f.name).join(' / '),
+    notebookId: folders[0].id,
+    sectionId: n.parentId,
+    folderIds: folders.map((f) => f.id),
+    modified: n.meta?.modified,
+  };
+}
+
 /** One document per page that is in the tree (not deleted). */
 export function buildDocs(nodes: NodeRec[], bodies: Map<string, BodyRec>, rootId: string, extracted: ExtractedRec[] = []): SearchDoc[] {
   const byPage = new Map<string, Array<{ name: string; text: string }>>();
@@ -52,37 +77,66 @@ export function buildDocs(nodes: NodeRec[], bodies: Map<string, BodyRec>, rootId
   const ix = indexNodes(nodes, rootId);
   const docs: SearchDoc[] = [];
   for (const n of nodes) {
-    if (n.kind !== 'page' || n.dirty === 'trash') continue;
-    const path = pathTo(ix, n.id);
-    if (path.length < 2 || path[0].kind !== 'folder' || path[0].name === '.jnote') continue; // not under a notebook
-    const folders = path.slice(0, -1);
-    docs.push({
-      id: n.id,
-      pageId: n.meta?.id,
-      attachments: (n.meta?.id && byPage.get(n.meta.id)) || [],
-      title: n.meta?.title ?? n.name,
-      body: plainText(bodies.get(n.id)?.body ?? ''),
-      tags: (n.meta?.tags ?? []).map(normalizeTag),
-      where: folders.map((f) => f.name).join(' / '),
-      notebookId: folders[0].id,
-      sectionId: n.parentId,
-      modified: n.meta?.modified,
-    });
+    const d = docForPage(ix, n, plainText(bodies.get(n.id)?.body ?? ''), (n.meta?.id && byPage.get(n.meta.id)) || []);
+    if (d) docs.push(d);
   }
   return docs;
 }
 
+const FIELDS = ['title', 'body', 'tagText', 'where', 'attachmentText'];
+const MS_OPTIONS = {
+  fields: FIELDS,
+  storeFields: [] as string[],
+  searchOptions: { boost: { title: 3, tagText: 2, where: 0.5, attachmentText: 0.6 }, prefix: true, fuzzy: 0.15, combineWith: 'AND' as const },
+};
+type IndexedDoc = SearchDoc & { tagText: string; attachmentText: string };
+const toIndexed = (d: SearchDoc): IndexedDoc => ({ ...d, tagText: d.tags.join(' '), attachmentText: d.attachments.map((a) => a.text).join(' ') });
+
 export class SearchIndex {
-  private ms = new MiniSearch<SearchDoc & { tagText: string; attachmentText: string }>({
-    fields: ['title', 'body', 'tagText', 'where', 'attachmentText'],
-    storeFields: [],
-    searchOptions: { boost: { title: 3, tagText: 2, where: 0.5, attachmentText: 0.6 }, prefix: true, fuzzy: 0.15, combineWith: 'AND' },
-  });
+  private ms = new MiniSearch<IndexedDoc>(MS_OPTIONS);
   private byId = new Map<string, SearchDoc>();
 
-  constructor(docs: SearchDoc[]) {
-    this.ms.addAll(docs.map((d) => ({ ...d, tagText: d.tags.join(' '), attachmentText: d.attachments.map((a) => a.text).join(' ') })));
+  constructor(docs: SearchDoc[] = []) {
+    this.ms.addAll(docs.map(toIndexed));
     for (const d of docs) this.byId.set(d.id, d);
+  }
+
+  /** Add a page, or replace it if it is already indexed. */
+  upsert(doc: SearchDoc): void {
+    if (this.ms.has(doc.id)) this.ms.replace(toIndexed(doc));
+    else this.ms.add(toIndexed(doc));
+    this.byId.set(doc.id, doc);
+  }
+
+  remove(id: string): void {
+    if (this.ms.has(id)) this.ms.discard(id);
+    this.byId.delete(id);
+  }
+
+  /** True when the page's details are held (they are re-attached after a restore). */
+  has(id: string): boolean {
+    return this.byId.has(id);
+  }
+
+  get size(): number {
+    return this.byId.size;
+  }
+
+  /** The searchable terms as a string, to save and reload later instead of reading every page again. */
+  serialise(): string {
+    return JSON.stringify(this.ms.toJSON());
+  }
+
+  /** Restore an index saved by serialise(). Pages are then re-attached one by one with adopt() as they are confirmed unchanged. */
+  static restore(json: string): SearchIndex {
+    const ix = new SearchIndex();
+    ix.ms = MiniSearch.loadJSON<IndexedDoc>(json, MS_OPTIONS);
+    return ix;
+  }
+
+  /** Keep a page's details for results when its terms are already in a restored index. */
+  adopt(doc: SearchDoc): void {
+    this.byId.set(doc.id, doc);
   }
 
   get docs(): SearchDoc[] {
@@ -91,6 +145,7 @@ export class SearchIndex {
 
   search(query: string, filter: SearchFilter = {}, limit = 100): Hit[] {
     const ok = (d: SearchDoc) =>
+      (!filter.folderId || d.folderIds.includes(filter.folderId)) &&
       (!filter.notebookId || d.notebookId === filter.notebookId) &&
       (!filter.sectionId || d.sectionId === filter.sectionId) &&
       (!filter.tag || d.tags.includes(filter.tag));
@@ -102,7 +157,7 @@ export class SearchIndex {
         .slice(0, limit)
         .map((doc) => ({ doc, snippet: doc.body.trim().slice(0, 140), score: 0 }));
     }
-    const res = this.ms.search(q, { filter: (r) => ok(this.byId.get(r.id as string)!) });
+    const res = this.ms.search(q, { filter: (r) => { const d = this.byId.get(r.id as string); return !!d && ok(d); } });
     return res.slice(0, limit).map((r) => {
       const doc = this.byId.get(r.id as string)!;
       const terms = Object.keys(r.match);

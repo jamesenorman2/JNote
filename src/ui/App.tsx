@@ -34,7 +34,7 @@ function Connected({ clientId }: { clientId: string }) {
   const wsRef = useRef(ws);
   wsRef.current = ws;
 
-  useEffect(() => () => wsRef.current?.engine.stop(), []);
+  useEffect(() => () => { wsRef.current?.engine.stop(); wsRef.current?.search.stop(); }, []);
 
   async function connect() {
     setState({ busy: true });

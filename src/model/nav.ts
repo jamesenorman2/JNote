@@ -1,54 +1,91 @@
 import type { NodeRec } from '../store/db';
-import { folderChildren, hasLoosePages, notebooks, pagesOf, roleOf, type Index, type PageRow } from './tree';
+import { folderChildren, notebooks, pagesOf, type Index, type PageRow } from './tree';
 
-/** What the user last selected. Any part may be stale (deleted elsewhere), so it is always re-checked. */
+/**
+ * What the user last selected and which folders are expanded. Any part may be stale (deleted elsewhere),
+ * so it is always re-checked against what exists.
+ */
 export interface Nav {
-  nb?: string;
-  /** Section groups entered, outermost first. */
-  trail: string[];
-  sec?: string;
+  /** Expanded folders. */
+  open: string[];
+  /** A folder selected without a page (where "Add page" goes when no page is selected). */
+  folder?: string;
   page?: string;
 }
 
-export interface Tab {
+/** One line of the outline on the left: a folder or a page, indented by how deep it sits. */
+export interface OutlineRow {
+  kind: 'folder' | 'page';
   node: NodeRec;
-  role: 'group' | 'section';
-  /** True for the pseudo-tab showing pages that sit directly in a notebook or group. */
-  loose?: boolean;
+  depth: number;
+  /** Folders only. */
+  open?: boolean;
+  /** Folders only: nothing inside yet. */
+  empty?: boolean;
 }
 
 export interface Resolved {
-  notebooks: NodeRec[];
-  notebook?: NodeRec;
-  trail: NodeRec[];
-  container?: NodeRec;
-  tabs: Tab[];
-  section?: NodeRec;
-  pages: PageRow[];
+  /** Top-level folders (Projects, Proposals, Handbook, …), alphabetically. */
+  top: NodeRec[];
+  rows: OutlineRow[];
+  /** Folders that are expanded after dropping stale entries. */
+  open: Set<string>;
   page?: NodeRec;
+  /** Where new pages and folders go: the folder last clicked, otherwise the folder holding the selected page. */
+  folder?: NodeRec;
+  /** The folder last clicked in the outline (highlighted there), if any. */
+  picked?: NodeRec;
+  /** The pages of `folder`, in order (what Print/Share folder and page ordering work on). */
+  pages: PageRow[];
+}
+
+const hasContent = (ix: Index, f: NodeRec) => (ix.kids.get(f.id) ?? []).length > 0;
+
+/** Every folder and page under the top-level folders, to any depth, with only the expanded folders opened up. */
+export function buildOutline(ix: Index, open: ReadonlySet<string>): OutlineRow[] {
+  const out: OutlineRow[] = [];
+  const walk = (folder: NodeRec, depth: number) => {
+    for (const f of folderChildren(ix, folder)) {
+      const isOpen = open.has(f.id);
+      out.push({ kind: 'folder', node: f, depth, open: isOpen, empty: !hasContent(ix, f) });
+      if (isOpen) walk(f, depth + 1);
+    }
+    for (const { node, level } of pagesOf(ix, folder)) out.push({ kind: 'page', node, depth: depth + level });
+  };
+  for (const t of notebooks(ix)) {
+    const isOpen = open.has(t.id);
+    out.push({ kind: 'folder', node: t, depth: 0, open: isOpen, empty: !hasContent(ix, t) });
+    if (isOpen) walk(t, 1);
+  }
+  return out;
+}
+
+/** Every page below a folder (its own pages after those of its sub-folders, in outline order), as printable/shareable rows. */
+export function pagesBelow(ix: Index, folder: NodeRec): PageRow[] {
+  const out: PageRow[] = [];
+  const walk = (f: NodeRec) => {
+    for (const sub of folderChildren(ix, f)) walk(sub);
+    out.push(...pagesOf(ix, f));
+  };
+  walk(folder);
+  return out;
 }
 
 export function resolveNav(ix: Index, nav: Nav): Resolved {
-  const nbs = notebooks(ix);
-  // With nothing chosen yet, open a real notebook rather than the Inbox or Daily ones that JNote creates itself.
-  const notebook = nbs.find((n) => n.id === nav.nb) ?? nbs.find((n) => n.name !== 'Inbox' && n.name !== 'Daily') ?? nbs[0];
-  if (!notebook) return { notebooks: nbs, trail: [], tabs: [], pages: [] };
+  const top = notebooks(ix);
+  const exists = (id?: string) => (id ? ix.byId.get(id) : undefined);
+  const page = exists(nav.page)?.kind === 'page' ? exists(nav.page) : undefined;
+  const picked = exists(nav.folder)?.kind === 'folder' ? exists(nav.folder) : undefined;
+  let folder = picked ?? (page ? ix.byId.get(page.parentId) : undefined);
+  const open = new Set(nav.open.filter((id) => exists(id)?.kind === 'folder'));
 
-  const trail: NodeRec[] = [];
-  let container = notebook;
-  for (const id of nav.trail) {
-    const next = ix.byId.get(id);
-    if (!next || next.parentId !== container.id || roleOf(ix, next) !== 'group') break;
-    trail.push(next);
-    container = next;
+  // Nothing chosen yet (first run, or everything saved was deleted): open the first real top-level folder.
+  if (!page && !folder && open.size === 0) {
+    const first = top.find((t) => t.name !== 'Inbox') ?? top[0];
+    if (first) {
+      folder = first;
+      open.add(first.id);
+    }
   }
-
-  const tabs: Tab[] = folderChildren(ix, container).map((node) => ({ node, role: roleOf(ix, node) as 'group' | 'section' }));
-  if (hasLoosePages(ix, container)) tabs.push({ node: container, role: 'section', loose: true });
-
-  const sections = tabs.filter((t) => t.role === 'section');
-  const section = (sections.find((t) => t.node.id === nav.sec) ?? sections[0])?.node;
-  const pages = pagesOf(ix, section);
-  const page = (pages.find((r) => r.node.id === nav.page) ?? pages[0])?.node;
-  return { notebooks: nbs, notebook, trail, container, tabs, section, pages, page };
+  return { top, rows: buildOutline(ix, open), open, page, folder, picked, pages: pagesOf(ix, folder) };
 }

@@ -5,7 +5,7 @@ import type { ShareItem } from '../store/share';
 import { dialogs } from './dialogs';
 
 export function ShareView({ ws, title, what, collect, onClose }: {
-  ws: Workspace; title: string; what: 'page' | 'section'; collect: () => Promise<{ pages: PrintablePage[]; missing: number }>; onClose: () => void;
+  ws: Workspace; title: string; what: 'page' | 'folder'; collect: () => Promise<{ pages: PrintablePage[]; missing: number }>; onClose: () => void;
 }) {
   const [items, setItems] = useState<ShareItem[]>();
   const [busy, setBusy] = useState(false);

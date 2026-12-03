@@ -7,6 +7,7 @@ import { Bin } from '../store/bin';
 import { History } from '../store/history';
 import { Share } from '../store/share';
 import { SyncEngine } from '../sync/engine';
+import { SearchService } from '../search/service';
 
 const SAVED = 'jnote.rootId';
 
@@ -39,6 +40,7 @@ export interface Workspace {
   bin: Bin;
   history: History;
   share: Share;
+  search: SearchService;
   rootId: string;
 }
 
@@ -51,14 +53,17 @@ export function openWorkspace(session: Session, rootId: string): Workspace {
   const bin = new Bin(session.drive, engine);
   const history = new History(db, session.drive, repo, engine);
   const share = new Share(session.drive, rootId);
+  const search = new SearchService(db, rootId);
   engine.start();
+  search.start();
   // Ask the browser not to evict our offline copy under storage pressure (important on phones).
   void navigator.storage?.persist?.();
-  return { db, engine, repo, attachments, bin, history, share, rootId };
+  return { db, engine, repo, attachments, bin, history, share, search, rootId };
 }
 
 export async function closeWorkspace(ws: Workspace, session: Session): Promise<void> {
   ws.engine.stop();
+  ws.search.stop();
   session.auth.signOut();
   ws.db.close();
   await JNoteDB.delete(ws.db.name);

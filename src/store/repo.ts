@@ -56,7 +56,7 @@ export class Repo {
     return this.createPageWith(containerId, { title });
   }
 
-  /** Create a page with content already in it (captures, daily notes). */
+  /** Create a page with content already in it (captures). */
   async createPageWith(
     containerId: string,
     opts: { title: string; body?: string; tags?: string[]; extra?: Record<string, unknown>; fileName?: string; created?: string },
@@ -91,28 +91,6 @@ export class Repo {
     return (await this.childFolder(this.rootId, 'Inbox'))?.id ?? (await this.createFolder(this.rootId, 'Inbox', 'notebook'));
   }
 
-  private dailyLock: Promise<unknown> = Promise.resolve();
-
-  /** Today's note: Daily/YYYY/MM/YYYY-MM-DD.md, made from a small template the first time. Returns the page's node id. */
-  openDaily(date: Date = new Date()): Promise<string> {
-    const run = this.dailyLock.then(() => this.openDailyNow(date));
-    this.dailyLock = run.catch(() => {});
-    return run;
-  }
-
-  private async openDailyNow(date: Date): Promise<string> {
-    const two = (n: number) => String(n).padStart(2, '0');
-    const y = String(date.getFullYear()), m = two(date.getMonth() + 1), day = `${y}-${m}-${two(date.getDate())}`;
-    const daily = (await this.childFolder(this.rootId, 'Daily'))?.id ?? (await this.createFolder(this.rootId, 'Daily', 'notebook'));
-    const year = (await this.childFolder(daily, y))?.id ?? (await this.createFolder(daily, y, 'group'));
-    const month = (await this.childFolder(year, m))?.id ?? (await this.createFolder(year, m, 'section'));
-    const existing = (await this.db.nodes.where('parentId').equals(month).toArray()).find((n) => n.kind === 'page' && n.dirty !== 'trash' && n.name === day);
-    if (existing) return existing.id;
-    const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-    const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-    const title = `${DAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()]} ${y}`;
-    return this.createPageWith(month, { title, fileName: day, tags: ['daily'], body: '## Plan\n\n## Notes\n\n' });
-  }
 
   async setPageBody(pageId: string, body: string): Promise<void> {
     await this.db.transaction('rw', this.db.nodes, this.db.bodies, this.db.kv, async () => {

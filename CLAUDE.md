@@ -41,14 +41,14 @@
 - `DriveClient.send()` retries 429/5xx and rate-limit 403s with backoff (`src/drive/retry.test.ts`).
 - Exporter `-Backup` writes `.onepkg` + PDF per notebook.
 
-## Phase 5 (canvas, capture, daily notes, move)
+## Phase 5 (canvas, capture, move)
 - Canvas pages: body = text boxes separated by `<!-- block -->`; header `canvas: [[x,y,w,h],…]` (same order). Model in
   `src/model/canvas.ts`, UI in `src/ui/CanvasPage.tsx`, switch with `Repo.setPageLayout`. No separate `.canvas.json` file
   (deliberate: positions then travel with renames, moves, history and sync). OneNote canvas pages import this way.
 - Capture: `src/capture/clip.ts` + `CaptureView` handle `/capture?title=&url=&text=` (bookmarklet, PWA share target in the manifest,
   iOS Shortcut) and write a page into `Inbox/` (waits for the first sync so it never creates a second Inbox).
   `tools/capture/gmail-to-jnote.gs` is the Gmail Apps Script (tested with fakes in `tools/capture/gmail.test.ts`); UI help: `CaptureHelp`.
-- Inbox and Daily are ordinary notebooks now. `Repo.openDaily()` makes `Daily/YYYY/MM/YYYY-MM-DD.md`.
+- Inbox is an ordinary top-level folder. There are no dated/daily pages (removed on request); an old `Daily` folder in Drive is just another folder.
 - `Repo.movePage` + engine: Drive move plus the page's `_attachments/<id>` folder follows. `Workspace.openPage` reads fresh DB data
   (the on-screen index can be stale right after a create/move).
 - `README-for-AI.md` in Drive is versioned (`<!-- jnote-readme: N -->`) and refreshed by `ensureJNoteRoot` when out of date.
@@ -73,9 +73,9 @@
 - Real Drive and the real desktop build are still untested by hand.
 
 ## UX pass (after phase 7)
-- Header: Today, Search, Ask + a labelled **More** menu (`src/ui/Menu.tsx`); phone header stays on one row and menus become full-width sheets.
-- Page actions live in a bar above the editor (AI, Share, Page menu); section actions in the tab bar's Section menu. No icon-only or coloured-emoji controls (labelled text buttons).
-- New pages focus and select the title; empty notebook/section states have a primary button; the first real notebook opens by default (not Inbox/Daily).
+- Header: Search, Ask + a labelled **More** menu (`src/ui/Menu.tsx`); phone header stays on one row and menus become full-width sheets.
+- Page actions live in a bar above the editor (AI, Share, Page menu); section actions in the tab bar's Section menu. No icon-only or coloured-emoji controls (labelled text buttons); the one exception is the "⋯" actions button on folder rows in the library.
+- New pages focus and select the title; empty notebook/section states have a primary button; the first real notebook opens by default (not Inbox).
 - No native `prompt()`/`confirm()`/`alert()`: use `dialogs.ask/confirm/notify` (`src/ui/dialogs.ts`, rendered by `DialogHost` in `main.tsx`).
 - Drag and drop (desktop mouse): drag a page row to reorder (`Repo.placePage`, `moveTo` in `model/order.ts`), or onto a section tab to move it. The Page menu does the same on touch screens.
 
@@ -95,3 +95,19 @@
 - The editor column is capped at `62rem` (title, toolbar, tag bar, text, Page menu line up). Canvas pages stay full width.
 - Canvas box data is stored in 15px baseline pixels; `CanvasPage` multiplies by `useScale()` (root font / 15) to draw and divides drag distances by it. Keep `--zoom` in styles.css in step with the steps above.
 - Layout switches (Flow ⇄ Canvas) flush pending editor text first; they used to lose the last keystrokes.
+
+## Library tree (replaced notebook dropdown + section tabs)
+- The left pane is one outline of **every top-level folder** (Projects, Proposals, Handbook, …), each expandable to any depth; any folder holds pages and
+  folders. `src/model/nav.ts` (`Nav {open[], folder?, page?}`, `buildOutline`, `pagesBelow`, `resolveNav`) and `src/ui/Outline.tsx`; storage is unchanged
+  (top-level Drive folder = old "notebook"; new sub-folders are created with role `section`, role is otherwise ignored by the UI).
+- "Add page" goes to the folder last clicked, else the folder of the selected page. Page rows: drag to reorder or onto a folder to move it. Folder rows have a "⋯" menu
+  (new page/folder, rename, print/share the whole folder incl. sub-folders, delete). Nav persists in localStorage `jnote.nav2`; opening a search result expands its ancestors.
+- `PageEditor` is keyed by the page's permanent `meta.id` and reads node+body in ONE live query (two queries once showed the new page's title over the old page's text).
+- No dated/daily pages (removed). An old `Daily` folder in Drive is an ordinary folder.
+
+## Search (fast, whole library)
+- `src/search/service.ts` `SearchService` lives on the Workspace (`ws.search`): built once in the background in slices (not when Find opens), updated page-by-page through Dexie hooks
+  (signature diff per page), saved as a MiniSearch snapshot in `kv` (`search-index`) so later launches only re-read what changed. Queries take a few ms; Find (`FindView`) just reads it.
+- Indexed per page: title, folder path, tags, body, text read from attachments. Folder filter matches any ancestor (`SearchDoc.folderIds`).
+- `src/search/prefetch.ts`: once per launch (after sync settles, online) downloads documents (PDF/Office/text, not pictures) that pages link to and haven't been opened on this
+  device; `indexer.ts` then reads their text. Files Drive doesn't have are retried after a day.

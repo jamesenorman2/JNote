@@ -5,12 +5,12 @@ Markdown in Google Drive under `0 - Ai Brain/JNote`. See [docs/BRIEF.md](docs/BR
 
 **Status:** Phase 1 (core notebook) shipped. Live at https://jnote-omega.vercel.app
 
-What works: notebooks → section groups → sections → pages with subpages; a Markdown editor (headings, lists,
+What works: any number of top-level folders (Projects, Proposals, a Handbook…), folders inside folders to any depth, pages with subpages in any folder; a Markdown editor (headings, lists,
 to-dos, tables, links, code, quotes); every page saved as Markdown in Drive; full offline use with a local copy
 and automatic sync; edits made in Drive (e.g. by Claude) appear in the app; conflict copies instead of lost edits.
 
 Not yet (see docs/BRIEF.md for the phase it belongs to): images and file attachments in pages, drag-and-drop
-(use the ↑ ↓ ⇥ ⇤ buttons), moving pages between sections, canvas pages, `[[page links]]`, search, tags view,
+(use the ↑ ↓ ⇥ ⇤ buttons), moving pages between folders (drag onto a folder), canvas pages, `[[page links]]`, search, tags view,
 history, in-app recycle bin (deleted items go to the Drive bin), the OneNote import, AI features.
 
 ## Develop
@@ -43,7 +43,6 @@ See `docs/IMPORT-ONENOTE.md`.
 - **Page history** (clock button): Drive's saved versions, with restore and keep forever.
 - **Print** (printer buttons): print a page or section; choose "Save as PDF" in the print dialog for a PDF.
 - **Capture** (header button): bookmarklet, phone share sheet and Gmail label send things to the **Inbox**; use ⇄ to file a page elsewhere.
-- **Today** opens (or creates) today's daily note.
 - **Ask** (header button): ask questions about your notes; answers link the pages used, and Claude can propose edits or new pages for you to accept. Setup in `docs/SETUP-AI.md`.
 - **✨ on a page**: tidy up, summarise, pull out action items, suggest tags; you see the change before applying it.
 - **🔗 Share**: a read-only link to a snapshot of a page or section (a Google Doc in `.jnote/shared`), which you can withdraw. **Windows app**: see `docs/DESKTOP.md`.

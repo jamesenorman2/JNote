@@ -10,7 +10,6 @@ export interface JNoteLocation {
 /** Standard layout from docs/BRIEF.md §5. Paths are relative to the JNote folder. */
 export const STANDARD_FOLDERS: readonly string[][] = [
   ['Inbox'],
-  ['Daily'],
   ['.jnote'],
   ['.jnote', 'trash'],
   ['.jnote', 'extracted'],
@@ -20,7 +19,7 @@ export const STANDARD_FOLDERS: readonly string[][] = [
 
 export const README_FOR_AI_NAME = 'README-for-AI.md';
 
-export const README_VERSION = 2;
+export const README_VERSION = 3;
 const README_MARK = `<!-- jnote-readme: ${README_VERSION} -->`;
 
 export const README_FOR_AI = `${README_MARK}
@@ -30,11 +29,12 @@ This folder is the data store for **JNote**, James's personal notebook app.
 You may read and edit these files. Please follow these rules so the app stays consistent.
 
 ## Layout
-- Each top-level folder is a **notebook**. Folders inside it are **section groups** or **sections**.
-- A section folder contains one \`.md\` file per **page**, plus an \`_attachments/<page id>/\` folder for that page's images and files.
+- Each top-level folder is an area of the user's work (for example Projects, Proposals or a Handbook). Folders can be nested inside it to any depth,
+  and any folder can hold pages and other folders.
+- A folder contains one \`.md\` file per **page**, plus an \`_attachments/<page id>/\` folder for those pages' images and files.
   In a page, refer to them with a relative path, e.g. \`![alt](_attachments/<page id>/photo.png)\` or \`[plan.pdf](_attachments/<page id>/plan.pdf)\`.
 - \`_notebook.json\`, \`_group.json\` and \`_section.json\` hold colours and ordering. Don't edit these unless asked.
-- \`Inbox/\` receives captured email and web clips. \`Daily/YYYY/MM/YYYY-MM-DD.md\` are daily notes.
+- \`Inbox/\` receives captured email and web clips.
 - \`.jnote/\` is app data (recycle bin, caches, import logs). Don't edit it.
 
 ## Editing pages
@@ -46,7 +46,7 @@ You may read and edit these files. Please follow these rules so the app stays co
   You can edit the text and add or remove blocks; blocks without a position are stacked below the others. Keep the separators.
 - Imported OneNote pages carry \`onenote_id\` in the header. Leave it alone.
 - To delete a page, move it to \`.jnote/trash/\` rather than deleting it outright (JNote's Bin lists what is there).
-- To add a note for the user to file later, create a \`.md\` file in \`Inbox/\`. Today's note is \`Daily/YYYY/MM/YYYY-MM-DD.md\`.
+- To add a note for the user to file later, create a \`.md\` file in \`Inbox/\`.
 `;
 
 export interface BootstrapResult {
