@@ -8,6 +8,7 @@ import { PageEditor } from './PageEditor';
 import { ImportView } from './ImportView';
 import { FindView } from './FindView';
 import { BinView } from './BinView';
+import { HistoryView } from './HistoryView';
 
 const NAV_KEY = 'jnote.nav';
 
@@ -55,6 +56,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   const [nav, setNav] = useState<Nav>(loadNav);
   const [importing, setImporting] = useState(false);
   const [showBin, setShowBin] = useState(false);
+  const [historyFor, setHistoryFor] = useState<string | null>(null);
   const [find, setFind] = useState<{ tab?: 'search' | 'tags' | 'todos'; tag?: string } | null>(null);
   const [mobilePane, setMobilePane] = useState<'pages' | 'editor'>('pages');
 
@@ -157,6 +159,12 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         </div>
       )}
 
+      {historyFor && (
+        <div className="overlay">
+          <HistoryView ws={ws} pageId={historyFor} onClose={() => setHistoryFor(null)} />
+        </div>
+      )}
+
       {showBin && (
         <div className="overlay">
           <BinView ws={ws} onClose={() => setShowBin(false)} />
@@ -228,6 +236,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
                   <button title="Move down" onClick={() => pageActions('down')}>↓</button>
                   <button title="Make subpage" onClick={() => pageActions('indent')}>⇥</button>
                   <button title="Promote to page" onClick={() => pageActions('outdent')}>⇤</button>
+                  <button title="Page history" onClick={() => setHistoryFor(r.page!.id)}>🕘</button>
                   <button title="Delete page" onClick={() => remove(r.page!.id, 'page', r.page!.meta?.title ?? r.page!.name)}>✕</button>
                 </div>
               )}

@@ -22,6 +22,14 @@ export interface DriveFile {
   appProperties?: Record<string, string>;
 }
 
+export interface DriveRevision {
+  id: string;
+  modifiedTime: string;
+  keepForever?: boolean;
+  size?: string;
+  lastModifyingUser?: { displayName?: string };
+}
+
 export interface DriveChange {
   fileId: string;
   removed: boolean;
@@ -51,6 +59,9 @@ export interface DriveApi {
   rename(fileId: string, name: string): Promise<DriveFile>;
   move(fileId: string, fromParentId: string, toParentId: string, appProperties?: Record<string, string>): Promise<DriveFile>;
   trash(fileId: string): Promise<void>;
+  listRevisions(fileId: string): Promise<DriveRevision[]>;
+  downloadRevisionText(fileId: string, revisionId: string): Promise<string>;
+  setRevisionKeep(fileId: string, revisionId: string, keep: boolean): Promise<void>;
   getStartPageToken(): Promise<string>;
   listChanges(pageToken: string): Promise<ChangesPage>;
 }
@@ -261,6 +272,25 @@ export class DriveClient implements DriveApi {
   /** Move to Drive's bin (recoverable). Never permanently deletes. */
   async trash(fileId: string): Promise<void> {
     await this.patchMetadata(fileId, { trashed: true });
+  }
+
+  async listRevisions(fileId: string): Promise<DriveRevision[]> {
+    const r = await this.request<{ revisions?: DriveRevision[] }>(
+      `${API}/files/${encodeURIComponent(fileId)}/revisions?pageSize=200&fields=revisions(id,modifiedTime,keepForever,size,lastModifyingUser(displayName))`,
+    );
+    return (r.revisions ?? []).slice().reverse(); // newest first
+  }
+
+  downloadRevisionText(fileId: string, revisionId: string): Promise<string> {
+    return this.requestText(`${API}/files/${encodeURIComponent(fileId)}/revisions/${encodeURIComponent(revisionId)}?alt=media`);
+  }
+
+  async setRevisionKeep(fileId: string, revisionId: string, keep: boolean): Promise<void> {
+    await this.request(`${API}/files/${encodeURIComponent(fileId)}/revisions/${encodeURIComponent(revisionId)}?fields=id`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ keepForever: keep }),
+    });
   }
 
   async getStartPageToken(): Promise<string> {

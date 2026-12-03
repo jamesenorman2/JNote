@@ -86,6 +86,22 @@ export class Repo {
     this.onChange();
   }
 
+  /** Replace the page text with a different version (e.g. an older one). The editor reloads to show it. */
+  async replacePageBody(pageId: string, body: string, title?: string): Promise<void> {
+    await this.db.transaction('rw', this.db.nodes, this.db.bodies, async () => {
+      const id = await this.live(pageId);
+      const node = await this.db.nodes.get(id);
+      const cur = await this.db.bodies.get(id);
+      if (!node || !cur) return;
+      await this.db.bodies.put({ ...cur, body, rev: cur.rev + 1 });
+      await this.db.nodes.put({
+        ...node, meta: { ...node.meta, ...(title ? { title } : {}), modified: new Date().toISOString() },
+        dirty: node.dirty === 'create' ? 'create' : 'update',
+      });
+    });
+    this.onChange();
+  }
+
   async setPageTitle(pageId: string, title: string): Promise<void> {
     const id = await this.live(pageId);
     const node = await this.db.nodes.get(id);

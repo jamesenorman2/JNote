@@ -138,3 +138,4 @@ input[type='checkbox'] { accent-color: var(--fg); }
 .import .tabsrow { display: flex; gap: .25rem; }
 .import .tabsrow .on { text-decoration: underline; font-weight: 700; }
 .binrow { display: flex; justify-content: space-between; gap: 1rem; align-items: center; border-bottom: 1px solid var(--fg); padding: .6rem 0; }
+.import .hit.on { font-weight: 700; }

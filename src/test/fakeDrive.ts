@@ -1,4 +1,4 @@
-import { DriveError, FOLDER_MIME, type ChangesPage, type DriveApi, type DriveFile } from '../drive/client';
+import { DriveError, FOLDER_MIME, type ChangesPage, type DriveApi, type DriveFile, type DriveRevision } from '../drive/client';
 
 interface FFile {
   id: string;
@@ -18,6 +18,8 @@ export class FakeDrive implements DriveApi {
   /** When true every call fails like a lost connection. */
   offline = false;
   calls: string[] = [];
+  /** File id -> its saved versions, oldest first. */
+  revisions = new Map<string, Array<{ id: string; modifiedTime: string; content: string; keepForever: boolean }>>();
   private seq = 0;
   private n = 0;
   private log: Array<{ seq: number; id: string }> = [];
@@ -54,11 +56,18 @@ export class FakeDrive implements DriveApi {
     const f: FFile = { id: `d${++this.n}`, name, mimeType: 'text/markdown', parents: [parent], content, version: 0, trashed: false };
     this.files.set(f.id, f);
     this.touch(f);
+    this.snapshot(f);
     return f.id;
+  }
+  private snapshot(f: FFile): void {
+    const list = this.revisions.get(f.id) ?? [];
+    list.push({ id: `r${list.length + 1}`, modifiedTime: new Date(Date.UTC(2026, 0, 1, 0, list.length)).toISOString(), content: f.content, keepForever: false });
+    this.revisions.set(f.id, list);
   }
   edit(id: string, content: string): void {
     this.get(id).content = content;
     this.touch(this.get(id));
+    this.snapshot(this.get(id));
   }
   remove(id: string): void {
     this.get(id).trashed = true;
@@ -138,6 +147,23 @@ export class FakeDrive implements DriveApi {
   async trash(id: string): Promise<void> {
     this.net('trash');
     this.remove(id);
+  }
+  async listRevisions(id: string): Promise<DriveRevision[]> {
+    this.net('listRevisions');
+    this.get(id);
+    return (this.revisions.get(id) ?? []).map((r) => ({ id: r.id, modifiedTime: r.modifiedTime, keepForever: r.keepForever })).reverse();
+  }
+  async downloadRevisionText(id: string, revId: string): Promise<string> {
+    this.net('downloadRevisionText');
+    const r = this.revisions.get(id)?.find((x) => x.id === revId);
+    if (!r) throw new DriveError('Revision not found', 404);
+    return r.content;
+  }
+  async setRevisionKeep(id: string, revId: string, keep: boolean): Promise<void> {
+    this.net('setRevisionKeep');
+    const r = this.revisions.get(id)?.find((x) => x.id === revId);
+    if (!r) throw new DriveError('Revision not found', 404);
+    r.keepForever = keep;
   }
   async getStartPageToken(): Promise<string> {
     this.net('getStartPageToken');

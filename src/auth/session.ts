@@ -4,6 +4,7 @@ import { JNoteDB } from '../store/db';
 import { Repo } from '../store/repo';
 import { Attachments } from '../store/attachments';
 import { Bin } from '../store/bin';
+import { History } from '../store/history';
 import { SyncEngine } from '../sync/engine';
 
 const SAVED = 'jnote.rootId';
@@ -35,6 +36,7 @@ export interface Workspace {
   repo: Repo;
   attachments: Attachments;
   bin: Bin;
+  history: History;
   rootId: string;
 }
 
@@ -45,10 +47,11 @@ export function openWorkspace(session: Session, rootId: string): Workspace {
   const repo = new Repo(db, rootId, () => engine.schedulePush());
   const attachments = new Attachments(db, session.drive, () => engine.schedulePush());
   const bin = new Bin(session.drive, engine);
+  const history = new History(db, session.drive, repo, engine);
   engine.start();
   // Ask the browser not to evict our offline copy under storage pressure (important on phones).
   void navigator.storage?.persist?.();
-  return { db, engine, repo, attachments, bin, rootId };
+  return { db, engine, repo, attachments, bin, history, rootId };
 }
 
 export async function closeWorkspace(ws: Workspace, session: Session): Promise<void> {
