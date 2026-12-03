@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { useEditorState, type Editor } from '@tiptap/react';
+import { dialogs } from './dialogs';
 
 interface Btn {
   label: string;
@@ -23,10 +24,10 @@ const BUTTONS: Btn[] = [
     label: '↗', title: 'Link',
     run: (e) => {
       const prev = e.getAttributes('link').href as string | undefined;
-      const href = prompt('Link address (leave empty to remove)', prev ?? 'https://');
-      if (href === null) return;
-      if (href.trim() === '') e.chain().focus().extendMarkRange('link').unsetLink().run();
-      else e.chain().focus().extendMarkRange('link').setLink({ href: href.trim() }).run();
+      void dialogs.ask(prev ? 'Link address (clear it to remove the link)' : 'Link address', prev ?? 'https://', 'Set link').then((href) => {
+        if (href === null) return prev ? e.chain().focus().extendMarkRange('link').unsetLink().run() : undefined;
+        e.chain().focus().extendMarkRange('link').setLink({ href }).run();
+      });
     },
     active: (e) => e.isActive('link'),
   },

@@ -7,6 +7,7 @@ import { editorExtensions } from './extensions';
 import { TagBar } from './TagBar';
 import { Toolbar } from './Toolbar';
 import { useAttachmentUi } from './useAttachmentUi';
+import { dialogs } from './dialogs';
 
 interface Item {
   key: string;
@@ -154,9 +155,9 @@ export function CanvasPage({ ws, pageId, sectionId, title: initialTitle, initial
   // Typing must not rebuild the boxes, so only the markdown in our list changes (the editors keep their own state).
   const onMd = (key: string, md: string) => change((p) => p.map((i) => (i.key === key ? { ...i, md } : i)));
   const onBox = (key: string, patch: Partial<Box>) => change((p) => p.map((i) => (i.key === key ? { ...i, box: { ...i.box, ...patch } } : i)));
-  const onDelete = (key: string) => {
+  const onDelete = async (key: string) => {
     const it = itemsRef.current.find((i) => i.key === key);
-    if (it?.md.trim() && !confirm('Delete this text box and its contents?')) return;
+    if (it?.md.trim() && !(await dialogs.confirm('Delete this text box and its contents?', { okLabel: 'Delete', danger: true }))) return;
     setActive(null);
     change((p) => (p.length > 1 ? p.filter((i) => i.key !== key) : p.map((i) => (i.key === key ? { ...i, md: '' } : i))));
   };

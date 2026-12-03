@@ -221,3 +221,19 @@ button.cite { background: none; border: 0; border-bottom: 2px solid var(--fg); p
   .badge { font-size: .72rem; padding: .15rem .4rem; white-space: nowrap; }
 }
 .menu > button { white-space: nowrap; }
+
+/* In-app dialogs */
+.dialog-backdrop { position: fixed; inset: 0; z-index: 100; display: flex; align-items: flex-start; justify-content: center; padding: 15vh 1rem 1rem; background: color-mix(in srgb, var(--bg) 70%, transparent); }
+.dialog { width: min(26rem, 100%); background: var(--bg); color: var(--fg); border: 2px solid var(--fg); border-radius: 12px; padding: 1rem 1.1rem; }
+.dialog p { margin: 0 0 .75rem; white-space: pre-wrap; }
+.dialog input { width: 100%; font: inherit; padding: .5rem .6rem; border: 2px solid var(--fg); border-radius: 8px; background: var(--bg); color: var(--fg); }
+.dialog .row { justify-content: flex-end; margin-bottom: 0; }
+.dialog .row button:not(.ghost) { border: 2px solid var(--fg); background: var(--fg); color: var(--bg); border-radius: 8px; padding: .45rem 1rem; }
+.dialog .row button.danger { background: var(--bg); color: var(--fg); font-weight: 700; text-decoration: underline; }
+.dialog .row button.ghost { border: 1px solid var(--fg); }
+
+/* Drag and drop */
+.pages li[draggable='true'] { cursor: grab; }
+.pages li.drop-before { box-shadow: inset 0 3px 0 var(--fg); }
+.pages li.drop-after { box-shadow: inset 0 -3px 0 var(--fg); }
+.tab.drop { background: var(--fg); color: var(--bg); outline: 2px dashed var(--bg); outline-offset: -4px; }

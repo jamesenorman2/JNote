@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { Editor } from '@tiptap/react';
 import type { Workspace } from '../auth/session';
+import { dialogs } from './dialogs';
 
 /** Show, open and insert attachments for editors other than the main page editor (e.g. canvas text boxes). */
 export function useAttachmentUi(ws: Workspace, pageIdRef: { current: string }, sectionRef: { current: string }) {
@@ -17,7 +18,7 @@ export function useAttachmentUi(ws: Workspace, pageIdRef: { current: string }, s
 
   const open = async (href: string) => {
     const blob = await ws.attachments.get(href, sectionRef.current);
-    if (!blob) return alert("This file isn't on this device yet. Connect to the internet and try again.");
+    if (!blob) return dialogs.notify("This file isn't on this device yet. Connect to the internet and try again.");
     const url = URL.createObjectURL(blob);
     urls.current.push(url);
     if (/^(image|audio|video|text)\/|pdf$/.test(blob.type)) window.open(url, '_blank');

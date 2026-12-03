@@ -76,5 +76,6 @@
 - Header: Today, Search, Ask + a labelled **More** menu (`src/ui/Menu.tsx`); phone header stays on one row and menus become full-width sheets.
 - Page actions live in a bar above the editor (AI, Share, Page menu); section actions in the tab bar's Section menu. No icon-only or coloured-emoji controls (pure black and white).
 - New pages focus and select the title; empty notebook/section states have a primary button; the first real notebook opens by default (not Inbox/Daily).
-- Naming still uses `prompt()`; replacing it with an in-app dialog is a known follow-up.
+- No native `prompt()`/`confirm()`/`alert()`: use `dialogs.ask/confirm/notify` (`src/ui/dialogs.ts`, rendered by `DialogHost` in `main.tsx`).
+- Drag and drop (desktop mouse): drag a page row to reorder (`Repo.placePage`, `moveTo` in `model/order.ts`), or onto a section tab to move it. The Page menu does the same on touch screens.
 

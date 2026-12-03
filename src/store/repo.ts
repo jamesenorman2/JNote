@@ -1,6 +1,6 @@
 import { isLocalId, localId, ulid } from '../lib/id';
 import { fileNameFromTitle, uniqueName, type PageMeta } from '../model/page';
-import { indent, move, outdent } from '../model/order';
+import { indent, move, moveTo, outdent } from '../model/order';
 import { indexNodes, pagesOf } from '../model/tree';
 import type { PageOrderEntry } from '../model/sidecar';
 import { boxesToHeader, canvasToFlow, flowToCanvas, joinBlocks, parseBoxes, splitBlocks, type Box } from '../model/canvas';
@@ -255,6 +255,19 @@ export class Repo {
     const c = await this.db.nodes.get(containerId);
     if (!c) return;
     await this.db.nodes.put({ ...c, sidecar: { ...c.sidecar, pages }, sidecarDirty: true });
+  }
+
+  /** Drag and drop: place a page before or after another page in the same section. */
+  async placePage(pageNodeId: string, targetNodeId: string, pos: 'before' | 'after'): Promise<void> {
+    const page = await this.db.nodes.get(await this.live(pageNodeId));
+    const target = await this.db.nodes.get(await this.live(targetNodeId));
+    const container = page && (await this.db.nodes.get(page.parentId));
+    if (!page?.meta?.id || !target?.meta?.id || !container || target.parentId !== page.parentId) return;
+    const list = await this.currentOrder(container);
+    const next = moveTo(list, page.meta.id, target.meta.id, pos);
+    if (JSON.stringify(next) === JSON.stringify(list)) return;
+    await this.saveOrder(container.id, next);
+    this.onChange();
   }
 
   async reorderPage(pageNodeId: string, action: 'up' | 'down' | 'indent' | 'outdent'): Promise<void> {

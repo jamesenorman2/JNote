@@ -15,6 +15,7 @@ import { AskView } from './AskView';
 import { AiPageView } from './AiPageView';
 import { ShareView } from './ShareView';
 import { Menu } from './Menu';
+import { dialogs } from './dialogs';
 import { printPages, type PrintablePage } from '../export/print';
 import { indexAttachments } from '../search/indexer';
 
@@ -69,6 +70,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   const [askOpen, setAskOpen] = useState(false);
   const [askStarted, setAskStarted] = useState(false); // once opened it stays mounted (hidden) so the conversation survives closing
   const [aiFor, setAiFor] = useState<string | null>(null);
+  const [drag, setDrag] = useState<{ id: string; over?: { id: string; pos: 'before' | 'after' }; tab?: string }>();
   const [sharing, setSharing] = useState<'page' | 'section' | null>(null);
   const [historyFor, setHistoryFor] = useState<string | null>(null);
   const [find, setFind] = useState<{ tab?: 'search' | 'tags' | 'todos'; tag?: string } | null>(null);
@@ -102,17 +104,17 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   }, []);
 
   const selectedPageRow = r.pages.find((p) => p.node.id === r.page?.id);
-  const ask = (label: string, initial = '') => prompt(label, initial)?.trim() || null;
+  const ask = (label: string, initial = '', ok = 'OK') => dialogs.ask(label, initial, ok);
 
   async function addNotebook() {
-    const name = ask('Notebook name');
+    const name = await ask('Name the new notebook', '', 'Create');
     if (!name) return;
     const id = await ws.repo.createNotebook(name);
     setNav({ nb: id, trail: [] });
   }
   async function addFolder(role: 'section' | 'group') {
     if (!r.container) return;
-    const name = ask(role === 'section' ? 'Section name' : 'Section group name');
+    const name = await ask(role === 'section' ? 'Name the new section' : 'Name the new section group', '', 'Create');
     if (!name) return;
     const id = await ws.repo.createFolder(r.container.id, name, role);
     setNav({ nb: r.notebook!.id, trail: r.trail.map((t) => t.id).concat(role === 'group' ? [id] : []), sec: role === 'section' ? id : undefined });
@@ -124,11 +126,11 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     setMobilePane('editor');
   }
   async function rename(id: string, current: string) {
-    const name = ask('New name', current);
+    const name = await ask('Rename to', current, 'Rename');
     if (name) await ws.repo.renameFolder(id, name);
   }
   async function remove(id: string, what: string, name: string) {
-    if (!confirm(`Delete ${what} "${name}"? It moves to the Bin, where it can be restored.`)) return;
+    if (!(await dialogs.confirm(`Delete ${what} “${name}”? It moves to the Bin, where it can be restored.`, { okLabel: 'Delete', danger: true }))) return;
     await ws.repo.deleteNode(id);
   }
 
@@ -160,7 +162,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   /** Print one page, or every page of the section in order. */
   async function print(scope: 'page' | 'section') {
     const out = await collect(scope);
-    if (!out.length) return alert('Nothing to print yet. The pages may still be downloading.');
+    if (!out.length) return dialogs.notify('Nothing to print yet. The pages may still be downloading.');
     await printPages(out, (path, sectionId) => ws.attachments.get(path, sectionId));
   }
 
@@ -312,7 +314,19 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
               return (
                 <button
                   key={t.loose ? 'loose' : t.node.id}
-                  className={`tab${active ? ' active' : ''}`}
+                  className={`tab${active ? ' active' : ''}${drag?.tab === t.node.id ? ' drop' : ''}`}
+                  onDragOver={(e) => {
+                    if (!drag || t.loose || t.role !== 'section' || t.node.id === r.section?.id) return;
+                    e.preventDefault();
+                    if (drag.tab !== t.node.id) setDrag({ ...drag, tab: t.node.id, over: undefined });
+                  }}
+                  onDragLeave={() => drag?.tab === t.node.id && setDrag({ ...drag, tab: undefined })}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const id = drag?.id;
+                    setDrag(undefined);
+                    if (id) void ws.repo.movePage(id, t.node.id).then(() => openPage(id));
+                  }}
                   onClick={() =>
                     t.role === 'group'
                       ? setNav({ nb: r.notebook!.id, trail: [...r.trail.map((x) => x.id), t.node.id] })
@@ -348,7 +362,25 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
               {!r.section && <p className="muted pad">Pages live inside sections.</p>}
               <ul>
                 {r.pages.map(({ node, level }) => (
-                  <li key={node.id}>
+                  <li
+                    key={node.id}
+                    draggable
+                    onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', node.meta?.title ?? node.name); setDrag({ id: node.id }); }}
+                    onDragEnd={() => setDrag(undefined)}
+                    onDragOver={(e) => {
+                      if (!drag || drag.id === node.id) return;
+                      e.preventDefault();
+                      const box = e.currentTarget.getBoundingClientRect();
+                      const pos = e.clientY < box.top + box.height / 2 ? 'before' : 'after';
+                      if (drag.over?.id !== node.id || drag.over.pos !== pos) setDrag({ ...drag, over: { id: node.id, pos }, tab: undefined });
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (drag?.over) void ws.repo.placePage(drag.id, drag.over.id, drag.over.pos);
+                      setDrag(undefined);
+                    }}
+                    className={drag?.over?.id === node.id ? `drop-${drag.over.pos}` : undefined}
+                  >
                     <button
                       className={`page-row${node.id === r.page?.id ? ' active' : ''}`}
                       style={{ paddingLeft: 12 + level * 16 }}

@@ -8,6 +8,7 @@ import { Toolbar } from './Toolbar';
 import { TagBar } from './TagBar';
 import { CanvasPage } from './CanvasPage';
 import { parseBoxes } from '../model/canvas';
+import { dialogs } from './dialogs';
 
 export function PageEditor({ ws, pageId }: { ws: Workspace; pageId: string }) {
   const node = useLiveQuery(() => ws.db.nodes.get(pageId), [pageId]);
@@ -58,7 +59,7 @@ function EditorInner({ ws, pageId, sectionId, title: initialTitle, initialBody }
 
   const openAttachment = async (href: string) => {
     const blob = await ws.attachments.get(href, sectionRef.current);
-    if (!blob) return alert("This file isn't on this device yet. Connect to the internet and try again.");
+    if (!blob) return dialogs.notify("This file isn't on this device yet. Connect to the internet and try again.");
     const url = URL.createObjectURL(blob);
     objectUrls.current.push(url);
     if (/^(image|audio|video|text)\/|pdf$/.test(blob.type)) window.open(url, '_blank');

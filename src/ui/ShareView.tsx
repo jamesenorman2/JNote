@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Workspace } from '../auth/session';
 import type { PrintablePage } from '../export/print';
 import type { ShareItem } from '../store/share';
+import { dialogs } from './dialogs';
 
 export function ShareView({ ws, title, what, collect, onClose }: {
   ws: Workspace; title: string; what: 'page' | 'section'; collect: () => Promise<PrintablePage[]>; onClose: () => void;
@@ -35,7 +36,7 @@ export function ShareView({ ws, title, what, collect, onClose }: {
   }
 
   async function stop(item: ShareItem) {
-    if (!confirm(`Stop sharing "${item.name}"? The link will stop working.`)) return;
+    if (!(await dialogs.confirm(`Stop sharing “${item.name}”? The link will stop working.`, { okLabel: 'Stop sharing', danger: true }))) return;
     setError(undefined);
     try {
       await ws.share.stop(item);
@@ -51,7 +52,7 @@ export function ShareView({ ws, title, what, collect, onClose }: {
       await navigator.clipboard.writeText(link);
       setCopied(true);
     } catch {
-      prompt('Copy this link', link);
+      void dialogs.ask('Copy this link', link, 'Done');
     }
   }
 

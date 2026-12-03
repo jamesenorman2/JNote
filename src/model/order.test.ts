@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { indent, move, normalize, outdent } from './order';
+import { indent, move, moveTo, normalize, outdent } from './order';
 import { indexNodes, notebooks, pagesOf, roleOf } from './tree';
 import type { NodeRec } from '../store/db';
 
@@ -33,6 +33,31 @@ describe('page order', () => {
     expect(S(move(L('a0 b1 c1'), 'b', -1))).toBe('a0 b1 c1');
     expect(S(move(L('a0 b1 c1'), 'c', 1))).toBe('a0 b1 c1');
     expect(S(move(L('a0 b1 c1'), 'c', -1))).toBe('a0 c1 b1');
+  });
+});
+
+describe('drag and drop order', () => {
+  it('drops before or after another page', () => {
+    expect(S(moveTo(L('a0 b0 c0'), 'c', 'a', 'before'))).toBe('c0 a0 b0');
+    expect(S(moveTo(L('a0 b0 c0'), 'a', 'c', 'after'))).toBe('b0 c0 a0');
+    expect(S(moveTo(L('a0 b0 c0'), 'a', 'b', 'after'))).toBe('b0 a0 c0');
+  });
+  it('takes subpages along', () => {
+    expect(S(moveTo(L('a0 b0 c1 d0'), 'b', 'a', 'before'))).toBe('b0 c1 a0 d0');
+    expect(S(moveTo(L('a0 a1 b0'), 'a', 'b', 'after'))).toBe('b0 a0 a1');
+  });
+  it('after a page with subpages means after its whole block', () => {
+    expect(S(moveTo(L('a0 b1 c0 d0'), 'd', 'a', 'after'))).toBe('a0 b1 d0 c0');
+  });
+  it('becomes a subpage when dropped on one, and repairs levels', () => {
+    expect(S(moveTo(L('a0 b1 c0'), 'c', 'b', 'after'))).toBe('a0 b1 c1');
+    expect(S(moveTo(L('a0 b1 c0'), 'b', 'a', 'before'))).toBe('b0 a0 c0'); // first item is always level 0
+  });
+  it('ignores dropping on itself, its own subpage, or unknown pages', () => {
+    const l = L('a0 b1 c0');
+    expect(moveTo(l, 'a', 'a', 'after')).toBe(l);
+    expect(moveTo(l, 'a', 'b', 'before')).toBe(l);
+    expect(moveTo(l, 'x', 'a', 'before')).toBe(l);
   });
 });
 

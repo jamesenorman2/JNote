@@ -5,6 +5,7 @@ import { closeWorkspace, createSession, openWorkspace, savedRootId, type Session
 import { WorkspaceView } from './Workspace';
 import { CaptureView } from './CaptureView';
 import { parseCapture, type CaptureParams } from '../capture/clip';
+import { dialogs } from './dialogs';
 
 export function App() {
   if (!config.googleClientId) {
@@ -53,7 +54,7 @@ function Connected({ clientId }: { clientId: string }) {
     const msg = waiting
       ? `${waiting} change(s) have not synced yet and will be LOST if you sign out. Sign out anyway?`
       : 'Signing out removes the offline copy of your notes from this device (your notes stay safe in Drive). Continue?';
-    if (!confirm(msg)) return;
+    if (!(await dialogs.confirm(msg, { okLabel: 'Sign out', danger: true }))) return;
     await closeWorkspace(ws, session);
     setWs(null);
   }

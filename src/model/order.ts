@@ -52,3 +52,24 @@ export function move(list: PageOrderEntry[], id: string, dir: -1 | 1): PageOrder
   const [ns, ne] = block(list, e);
   return normalize([...list.slice(0, s), ...list.slice(ns, ne), ...list.slice(s, e), ...list.slice(ne)]);
 }
+
+/**
+ * Drag and drop: put a page (with its subpages) just before or after another page.
+ * The dragged page takes the level of the page it is dropped on (so dropping on a subpage makes it a subpage).
+ * Dropping a page onto itself or into its own subpages does nothing.
+ */
+export function moveTo(list: PageOrderEntry[], id: string, targetId: string, pos: 'before' | 'after'): PageOrderEntry[] {
+  const i = list.findIndex((e) => e.id === id);
+  const t = list.findIndex((e) => e.id === targetId);
+  if (i < 0 || t < 0) return list;
+  const [s, e] = block(list, i);
+  if (t >= s && t < e) return list;
+  const moving = list.slice(s, e);
+  const rest = [...list.slice(0, s), ...list.slice(e)];
+  const ti = rest.findIndex((x) => x.id === targetId);
+  const level = rest[ti].level;
+  const at = pos === 'before' ? ti : block(rest, ti)[1];
+  const shift = level - moving[0].level;
+  const placed = moving.map((x) => ({ ...x, level: Math.max(0, x.level + shift) }));
+  return normalize([...rest.slice(0, at), ...placed, ...rest.slice(at)]);
+}

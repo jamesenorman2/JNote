@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Workspace } from '../auth/session';
 import type { BinItem } from '../model/bin';
+import { dialogs } from './dialogs';
 
 export function BinView({ ws, onClose }: { ws: Workspace; onClose: () => void }) {
   const [items, setItems] = useState<BinItem[]>();
@@ -19,7 +20,7 @@ export function BinView({ ws, onClose }: { ws: Workspace; onClose: () => void })
   useEffect(() => void load(), [load]);
 
   async function act(item: BinItem, what: 'restore' | 'purge') {
-    if (what === 'purge' && !confirm(`Remove "${item.name}" from the Bin? It goes to Drive's own bin, where it stays for 30 days.`)) return;
+    if (what === 'purge' && !(await dialogs.confirm(`Remove “${item.name}” from the Bin? It goes to Drive's own bin, where it stays for 30 days.`, { okLabel: 'Remove', danger: true }))) return;
     setBusy(item.id);
     setError(undefined);
     try {

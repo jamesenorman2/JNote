@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Workspace } from '../auth/session';
 import type { Version } from '../store/history';
+import { dialogs } from './dialogs';
 
 export function HistoryView({ ws, pageId, onClose }: { ws: Workspace; pageId: string; onClose: () => void }) {
   const [versions, setVersions] = useState<Version[]>();
@@ -69,10 +70,10 @@ export function HistoryView({ ws, pageId, onClose }: { ws: Workspace; pageId: st
           <pre className="report">{preview ? preview.body || '(empty page)' : 'Loading…'}</pre>
           <button
             disabled={busy || !preview || sel.current}
-            onClick={() =>
-              confirm('Replace the page with this version? The current text stays in the history, so you can switch back.') &&
-              void run(() => ws.history.restore(pageId, sel), onClose)
-            }
+            onClick={async () => {
+              if (await dialogs.confirm('Replace the page with this version? The current text stays in the history, so you can switch back.', { okLabel: 'Restore' }))
+                void run(() => ws.history.restore(pageId, sel), onClose);
+            }}
           >
             Restore this version
           </button>{' '}
