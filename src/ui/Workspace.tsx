@@ -13,6 +13,7 @@ import { MoveDialog } from './MoveDialog';
 import { CaptureHelp } from './CaptureHelp';
 import { AskView } from './AskView';
 import { AiPageView } from './AiPageView';
+import { ShareView } from './ShareView';
 import { printPages, type PrintablePage } from '../export/print';
 import { indexAttachments } from '../search/indexer';
 
@@ -67,6 +68,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   const [askOpen, setAskOpen] = useState(false);
   const [askStarted, setAskStarted] = useState(false); // once opened it stays mounted (hidden) so the conversation survives closing
   const [aiFor, setAiFor] = useState<string | null>(null);
+  const [sharing, setSharing] = useState<'page' | 'section' | null>(null);
   const [historyFor, setHistoryFor] = useState<string | null>(null);
   const [find, setFind] = useState<{ tab?: 'search' | 'tags' | 'todos'; tag?: string } | null>(null);
   const [mobilePane, setMobilePane] = useState<'pages' | 'editor'>('pages');
@@ -142,8 +144,8 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     setAskOpen(false);
   }
 
-  /** Print one page, or every page of the section in order. */
-  async function print(scope: 'page' | 'section') {
+  /** The pages of the current page or section, in order, ready to print or share. */
+  async function collect(scope: 'page' | 'section'): Promise<PrintablePage[]> {
     const rows = scope === 'page' ? r.pages.filter((p) => p.node.id === r.page?.id) : r.pages;
     const out: PrintablePage[] = [];
     for (const { node, level } of rows) {
@@ -151,6 +153,12 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
       if (body === undefined) continue; // not downloaded yet
       out.push({ title: node.meta?.title ?? node.name, tags: node.meta?.tags ?? [], body, sectionId: node.parentId, level });
     }
+    return out;
+  }
+
+  /** Print one page, or every page of the section in order. */
+  async function print(scope: 'page' | 'section') {
+    const out = await collect(scope);
     if (!out.length) return alert('Nothing to print yet. The pages may still be downloading.');
     await printPages(out, (path, sectionId) => ws.attachments.get(path, sectionId));
   }
@@ -202,6 +210,18 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
       {askStarted && (
         <div className="overlay" hidden={!askOpen}>
           <AskView ws={ws} session={session} onOpen={(id) => void openPage(id)} onClose={() => setAskOpen(false)} />
+        </div>
+      )}
+
+      {sharing && (
+        <div className="overlay">
+          <ShareView
+            ws={ws}
+            title={sharing === 'page' ? (r.page?.meta?.title ?? r.page?.name ?? 'Page') : (r.section?.name ?? 'Section')}
+            what={sharing}
+            collect={() => collect(sharing)}
+            onClose={() => setSharing(null)}
+          />
         </div>
       )}
 
@@ -294,6 +314,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
               <>
                 <button className="tab add" title="Rename section" onClick={() => rename(r.section!.id, r.section!.name)}>✎︎</button>
                 <button className="tab add" title="Print section (choose Save as PDF for a PDF)" onClick={() => void print('section')}>🖨 Section</button>
+                <button className="tab add" title="Share a read-only copy of this section by link" onClick={() => setSharing('section')}>🔗 Section</button>
                 <button className="tab add" title="Delete section" onClick={() => remove(r.section!.id, 'section', r.section!.name)}>✕</button>
               </>
             )}
@@ -311,6 +332,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
                   <button title="Promote to page" onClick={() => pageActions('outdent')}>⇤</button>
                   <button title="Print or save as PDF" onClick={() => void print('page')}>🖨</button>
                   <button title="Move page to another section" onClick={() => setMoving(true)}>⇄</button>
+                  <button title="Share a read-only copy by link" onClick={() => setSharing('page')}>🔗</button>
                   <button title="AI: tidy, summarise, action items, tags" onClick={() => setAiFor(r.page!.id)}>✨</button>
                   <button title="Page history" onClick={() => setHistoryFor(r.page!.id)}>🕘</button>
                   <button title="Delete page" onClick={() => remove(r.page!.id, 'page', r.page!.meta?.title ?? r.page!.name)}>✕</button>

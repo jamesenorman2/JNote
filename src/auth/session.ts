@@ -5,6 +5,7 @@ import { Repo } from '../store/repo';
 import { Attachments } from '../store/attachments';
 import { Bin } from '../store/bin';
 import { History } from '../store/history';
+import { Share } from '../store/share';
 import { SyncEngine } from '../sync/engine';
 
 const SAVED = 'jnote.rootId';
@@ -37,6 +38,7 @@ export interface Workspace {
   attachments: Attachments;
   bin: Bin;
   history: History;
+  share: Share;
   rootId: string;
 }
 
@@ -48,10 +50,11 @@ export function openWorkspace(session: Session, rootId: string): Workspace {
   const attachments = new Attachments(db, session.drive, () => engine.schedulePush());
   const bin = new Bin(session.drive, engine);
   const history = new History(db, session.drive, repo, engine);
+  const share = new Share(session.drive, rootId);
   engine.start();
   // Ask the browser not to evict our offline copy under storage pressure (important on phones).
   void navigator.storage?.persist?.();
-  return { db, engine, repo, attachments, bin, history, rootId };
+  return { db, engine, repo, attachments, bin, history, share, rootId };
 }
 
 export async function closeWorkspace(ws: Workspace, session: Session): Promise<void> {

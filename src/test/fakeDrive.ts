@@ -10,6 +10,7 @@ interface FFile {
   version: number;
   trashed: boolean;
   appProperties?: Record<string, string>;
+  linkShared?: boolean;
 }
 
 /** In-memory stand-in for Drive that implements what the sync engine needs, including the changes feed. */
@@ -37,7 +38,7 @@ export class FakeDrive implements DriveApi {
     this.log.push({ seq: ++this.seq, id: f.id });
   }
   private view(f: FFile): DriveFile {
-    return { id: f.id, name: f.name, mimeType: f.mimeType, parents: [...f.parents], version: String(f.version), trashed: f.trashed, appProperties: f.appProperties };
+    return { id: f.id, name: f.name, mimeType: f.mimeType, parents: [...f.parents], version: String(f.version), trashed: f.trashed, appProperties: f.appProperties, webViewLink: `https://docs.example/${f.id}` };
   }
   private get(id: string): FFile {
     const f = this.files.get(id);
@@ -124,6 +125,21 @@ export class FakeDrive implements DriveApi {
     const f = this.get(this.addFile(parentId, name, content));
     f.mimeType = mimeType;
     return this.view(f);
+  }
+  async createConvertedDoc(parentId: string, name: string, html: string): Promise<DriveFile> {
+    this.net('createConvertedDoc');
+    const f = this.get(this.addFile(parentId, name, html));
+    f.mimeType = 'application/vnd.google-apps.document';
+    return this.view(f);
+  }
+  /** Set by shareWithLink; tests read it to see who can open a file. */
+  async shareWithLink(id: string): Promise<void> {
+    this.net('shareWithLink');
+    this.get(id).linkShared = true;
+  }
+  async stopSharing(id: string): Promise<void> {
+    this.net('stopSharing');
+    this.get(id).linkShared = false;
   }
   async updateTextFile(id: string, content: string): Promise<DriveFile> {
     this.net('updateTextFile');

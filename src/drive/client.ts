@@ -59,6 +59,12 @@ export interface DriveApi {
   rename(fileId: string, name: string): Promise<DriveFile>;
   move(fileId: string, fromParentId: string, toParentId: string, appProperties?: Record<string, string>): Promise<DriveFile>;
   trash(fileId: string): Promise<void>;
+  /** Upload HTML and let Drive turn it into a Google Doc (renders in any browser, no sign-in needed once shared). */
+  createConvertedDoc(parentId: string, name: string, html: string): Promise<DriveFile>;
+  /** Anyone with the link can view (not edit). */
+  shareWithLink(fileId: string): Promise<void>;
+  /** Remove the link-sharing permission again. */
+  stopSharing(fileId: string): Promise<void>;
   /** Files anywhere in Drive whose content (including text Drive reads out of PDFs and images) contains the words. */
   searchFullText(query: string, limit?: number): Promise<DriveFile[]>;
   listRevisions(fileId: string): Promise<DriveRevision[]>;
@@ -237,6 +243,39 @@ export class DriveClient implements DriveApi {
       headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
       body,
     });
+  }
+
+  /** Create a Google Doc from HTML (Drive converts it on upload). */
+  createConvertedDoc(parentId: string, name: string, html: string): Promise<DriveFile> {
+    const boundary = `jnote-${Math.random().toString(36).slice(2)}`;
+    const body =
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
+      JSON.stringify({ name, parents: [parentId], mimeType: 'application/vnd.google-apps.document' }) +
+      `\r\n--${boundary}\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n` +
+      html +
+      `\r\n--${boundary}--`;
+    return this.request<DriveFile>(`${UPLOAD_API}/files?uploadType=multipart&fields=${FILE_FIELDS}`, {
+      method: 'POST',
+      headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+      body,
+    });
+  }
+
+  async shareWithLink(fileId: string): Promise<void> {
+    await this.request(`${API}/files/${encodeURIComponent(fileId)}/permissions?fields=id`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role: 'reader', type: 'anyone', allowFileDiscovery: false }),
+    });
+  }
+
+  async stopSharing(fileId: string): Promise<void> {
+    const list = await this.request<{ permissions?: Array<{ id: string; type: string }> }>(`${API}/files/${encodeURIComponent(fileId)}/permissions?fields=permissions(id,type)`);
+    for (const perm of list.permissions ?? []) {
+      if (perm.type !== 'anyone') continue;
+      const res = await this.send(`${API}/files/${encodeURIComponent(fileId)}/permissions/${encodeURIComponent(perm.id)}`, { method: 'DELETE' });
+      if (!res.ok && res.status !== 404) throw new DriveError(`Drive API ${res.status}: ${res.statusText}`, res.status);
+    }
   }
 
   getFile(fileId: string): Promise<DriveFile> {

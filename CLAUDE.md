@@ -67,3 +67,8 @@
 - AI only proposes; UI is `src/ui/AskView.tsx` (stays mounted when closed so the chat survives) and `src/ui/AiPageView.tsx`, both showing `DiffView`.
 - The function and Claude are only exercised with fakes in tests and a stubbed `/api/claude` in the browser check; the first real call is still to be done by hand.
 
+## Phase 7 (desktop, sharing)
+- `src-tauri/` Tauri 2 shell loading `https://jnote-omega.vercel.app`; CI builds the Windows installer (`.github/workflows/desktop.yml`). Cannot be built in the Linux dev container. Details: `docs/DESKTOP.md`.
+- Sharing: `Share` (`src/store/share.ts`) creates a Google Doc (`DriveApi.createConvertedDoc`) in `.jnote/shared` and `shareWithLink`; `stop` = `stopSharing` + trash. HTML built by `src/export/share.ts` (images inlined, internal links stripped).
+- Real Drive and the real desktop build are still untested by hand.
+

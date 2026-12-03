@@ -228,3 +228,7 @@ Tooling for the migration is built (backup switch, rate-limit retry, reconciliat
 - **Page AI (✨):** tidy up, summarise (a `## Summary` section at the top), action items (a `## Action items` task list at the bottom), suggest tags. Each shows a diff or tag change to apply or discard. Canvas pages only get tag suggestions.
 - Not built: streaming answers (each model call waits for the whole reply, limit 60 s), server-side refusal fallbacks (a refusal is reported as such), embeddings (search is keyword plus Drive full text), and AI on the phone-share Capture flow.
 
+## Phase 7 notes (as built)
+- **Desktop:** `src-tauri/` is a Tauri 2 window pointing at the deployed web app, not a bundled copy, so it needs no separate sign-in or sync code. Installer built by the GitHub Action `.github/workflows/desktop.yml` (Windows runner, NSIS `.exe`, unsigned). Not compiled or run in the dev environment (no Windows/GTK there). See `docs/DESKTOP.md`.
+- **Sharing:** snapshot to a link-shared Google Doc in `.jnote/shared` (not a PDF or live view: Drive does not render HTML, and Docs conversion keeps tables, lists and pictures). Stop sharing withdraws and bins it. `src/store/share.ts`, `src/export/share.ts`, `src/ui/ShareView.tsx`. Verified against the fake Drive and an HTTP stub, not real Drive.
+

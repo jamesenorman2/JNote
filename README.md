@@ -46,4 +46,5 @@ See `docs/IMPORT-ONENOTE.md`.
 - **Today** opens (or creates) today's daily note.
 - **Ask** (header button): ask questions about your notes; answers link the pages used, and Claude can propose edits or new pages for you to accept. Setup in `docs/SETUP-AI.md`.
 - **✨ on a page**: tidy up, summarise, pull out action items, suggest tags; you see the change before applying it.
+- **🔗 Share**: a read-only link to a snapshot of a page or section (a Google Doc in `.jnote/shared`), which you can withdraw. **Windows app**: see `docs/DESKTOP.md`.
 - **Canvas**: "Flow ⇄ Canvas" turns a page into free-placed text boxes you can drag and resize.
