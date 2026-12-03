@@ -97,3 +97,19 @@ describe('scale', () => {
     expect(r2.pages.every((p) => p.status === 'already-imported')).toBe(true);
   }, 120_000);
 });
+
+describe('canvas import', () => {
+  it('imports side-by-side outlines as a canvas page with positions and block separators', async () => {
+    const outline = (t: string, x: number, y: number) =>
+      `<one:Outline><one:Position x="${x}" y="${y}"/><one:Size width="300" height="120"/><one:OEChildren>${T(t)}</one:OEChildren></one:Outline>`;
+    const cx = `<one:Page ${NS} ID="x" name="Board"><one:Title><one:OE><one:T><![CDATA[Board]]></one:T></one:OE></one:Title>${outline('left box', 36, 86)}${outline('right box', 500, 90)}</one:Page>`;
+    const h = `<one:Notebooks ${NS}><one:Notebook name="N" ID="{b}"><one:Section name="S" ID="{s}"><one:Page ID="{c1}" name="Board" pageLevel="1"/></one:Section></one:Notebook></one:Notebooks>`;
+    const s: DumpSource = { hierarchyXml: async () => h, pageXml: async () => cx, binary: async () => undefined };
+    await runImport(db, new Attachments(db, drive), s, { rootId: 'root' });
+    const node = (await db.nodes.toArray()).find((x) => x.meta?.title === 'Board')!;
+    expect(node.meta?.layout).toBe('canvas');
+    expect(node.meta?.canvas).toEqual([[24, 24, 300, 120], [488, 28, 300, 120]]);
+    const body = (await db.bodies.get(node.id))!.body;
+    expect(body).toBe('left box\n\n<!-- block -->\n\nright box\n');
+  });
+});

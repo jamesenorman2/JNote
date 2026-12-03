@@ -213,3 +213,9 @@ Phase 4 (full migration) deliberately comes **before** the canvas and AI phases.
 
 ## Phase 4 notes (as built)
 Tooling for the migration is built (backup switch, rate-limit retry, reconciliation check, spot-check screen, `docs/MIGRATION.md`). The migration itself still has to be run by James on the real library: export on the Windows PC, import, check, spot-check, cut over. The converter has only been exercised on test data, so the trial notebook comes first.
+
+## Phase 5 notes (as built)
+- **Canvas storage differs from §5:** there is no `.canvas.json` file. A canvas page's text boxes are in the `.md` body separated by `<!-- block -->`, and their positions are in the header as `canvas: [[x, y, w, h], …]`. This keeps the page one file, so renames, moves, history, trash and sync need no special cases, and AI tools can still read and edit the text.
+- Canvas boxes hold text, tables, lists and pictures; pictures inside a box are inline in that box (no free-floating images). Ink is not supported. On narrow screens a canvas page is shown as a stack of boxes.
+- Capture all arrives in `Inbox/`: web (bookmarklet, Android share sheet, iOS Shortcut via the same `/capture` link) and email (Gmail Apps Script, labelled threads, attachments saved beside the page). Pages are filed with the new Move button.
+- Daily notes: the Today button creates `Daily/YYYY/MM/YYYY-MM-DD.md` from a small template.

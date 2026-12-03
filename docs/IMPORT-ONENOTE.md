@@ -44,7 +44,7 @@ notebook colours, created/modified dates.
 
 ## Not converted yet
 Ink and handwriting, audio/video (kept as files if exported), underline/highlight/super/subscript, tables inside table
-cells (flattened), free-form layout (shown in one column; original positions kept in `onenote_positions`),
+cells (flattened), free-form layout (imported as a canvas page: text boxes keep their positions, but pictures inside a box are inline in that box),
 links between OneNote pages (kept pointing at OneNote), page history, password-locked sections (skipped).
 
 ## Caveat

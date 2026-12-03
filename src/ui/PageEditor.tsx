@@ -6,6 +6,8 @@ import type { Workspace } from '../auth/session';
 import { editorExtensions } from './extensions';
 import { Toolbar } from './Toolbar';
 import { TagBar } from './TagBar';
+import { CanvasPage } from './CanvasPage';
+import { parseBoxes } from '../model/canvas';
 
 export function PageEditor({ ws, pageId }: { ws: Workspace; pageId: string }) {
   const node = useLiveQuery(() => ws.db.nodes.get(pageId), [pageId]);
@@ -25,6 +27,9 @@ export function PageEditor({ ws, pageId }: { ws: Workspace; pageId: string }) {
   // The key uses the page's permanent id (not the node id, which changes once when the page first syncs),
   // so the editor is not rebuilt, and your cursor is not lost, when that happens.
   const stableId = node.meta?.id ?? node.id;
+  if (node.meta?.layout === 'canvas') {
+    return <CanvasPage key={`${stableId}:${bodyRec.rev}:c`} ws={ws} pageId={node.id} sectionId={node.parentId} title={node.meta?.title ?? node.name} initialBody={bodyRec.body} initialBoxes={parseBoxes(node.meta?.canvas)} />;
+  }
   return <EditorInner key={`${stableId}:${bodyRec.rev}`} ws={ws} pageId={node.id} sectionId={node.parentId} title={node.meta?.title ?? node.name} initialBody={bodyRec.body} />;
 }
 
@@ -158,6 +163,10 @@ function EditorInner({ ws, pageId, sectionId, title: initialTitle, initialBody }
         onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), editor?.commands.focus('start'))}
       />
       <TagBar ws={ws} pageId={pageId} />
+      <div className="canvasbar">
+        <span className="grow" />
+        <button className="ghost" title="Place text boxes anywhere on the page" onClick={() => void ws.repo.setPageLayout(idRef.current, 'canvas')}>Flow ⇄ Canvas</button>
+      </div>
       {editor && <Toolbar editor={editor} onFiles={insertFiles} />}
       <EditorContent editor={editor} className="editor-content" />
     </div>

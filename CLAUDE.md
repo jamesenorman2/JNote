@@ -41,5 +41,17 @@
 - `DriveClient.send()` retries 429/5xx and rate-limit 403s with backoff (`src/drive/retry.test.ts`).
 - Exporter `-Backup` writes `.onepkg` + PDF per notebook.
 
+## Phase 5 (canvas, capture, daily notes, move)
+- Canvas pages: body = text boxes separated by `<!-- block -->`; header `canvas: [[x,y,w,h],…]` (same order). Model in
+  `src/model/canvas.ts`, UI in `src/ui/CanvasPage.tsx`, switch with `Repo.setPageLayout`. No separate `.canvas.json` file
+  (deliberate: positions then travel with renames, moves, history and sync). OneNote canvas pages import this way.
+- Capture: `src/capture/clip.ts` + `CaptureView` handle `/capture?title=&url=&text=` (bookmarklet, PWA share target in the manifest,
+  iOS Shortcut) and write a page into `Inbox/` (waits for the first sync so it never creates a second Inbox).
+  `tools/capture/gmail-to-jnote.gs` is the Gmail Apps Script (tested with fakes in `tools/capture/gmail.test.ts`); UI help: `CaptureHelp`.
+- Inbox and Daily are ordinary notebooks now. `Repo.openDaily()` makes `Daily/YYYY/MM/YYYY-MM-DD.md`.
+- `Repo.movePage` + engine: Drive move plus the page's `_attachments/<id>` folder follows. `Workspace.openPage` reads fresh DB data
+  (the on-screen index can be stale right after a create/move).
+- `README-for-AI.md` in Drive is versioned (`<!-- jnote-readme: N -->`) and refreshed by `ensureJNoteRoot` when out of date.
+
 ## Commands
 - `npm run dev` / `npm test` / `npm run build`

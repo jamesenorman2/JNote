@@ -1,8 +1,9 @@
 import { isLocalId, localId, ulid } from '../lib/id';
-import { fileNameFromTitle, uniqueName } from '../model/page';
+import { fileNameFromTitle, uniqueName, type PageMeta } from '../model/page';
 import { indent, move, outdent } from '../model/order';
 import { indexNodes, pagesOf } from '../model/tree';
 import type { PageOrderEntry } from '../model/sidecar';
+import { boxesToHeader, canvasToFlow, flowToCanvas, joinBlocks, parseBoxes, splitBlocks, type Box } from '../model/canvas';
 import type { JNoteDB, NodeRec } from './db';
 
 /**
@@ -140,6 +141,48 @@ export class Repo {
         ...node, meta: { ...node.meta, ...(title ? { title } : {}), modified: new Date().toISOString() },
         dirty: node.dirty === 'create' ? 'create' : 'update',
       });
+    });
+    this.onChange();
+  }
+
+  /** Save a canvas page: the text boxes' Markdown plus where each one sits. */
+  async setPageCanvas(pageId: string, blocks: string[], boxes: Box[]): Promise<void> {
+    await this.db.transaction('rw', this.db.nodes, this.db.bodies, async () => {
+      const id = await this.live(pageId);
+      const node = await this.db.nodes.get(id);
+      const cur = await this.db.bodies.get(id);
+      if (!node || !cur) return;
+      const body = joinBlocks(blocks);
+      const header = boxesToHeader(boxes);
+      if (cur.body === body && JSON.stringify(node.meta?.canvas) === JSON.stringify(header)) return;
+      await this.db.bodies.put({ ...cur, body }); // rev unchanged: the canvas itself made this edit
+      await this.db.nodes.put({
+        ...node, meta: { ...node.meta, layout: 'canvas', canvas: header, modified: new Date().toISOString() },
+        dirty: node.dirty === 'create' ? 'create' : 'update',
+      });
+    });
+    this.onChange();
+  }
+
+  /** Switch a page between flow and canvas. The editor reloads to show the new layout. */
+  async setPageLayout(pageId: string, layout: 'flow' | 'canvas'): Promise<void> {
+    await this.db.transaction('rw', this.db.nodes, this.db.bodies, async () => {
+      const id = await this.live(pageId);
+      const node = await this.db.nodes.get(id);
+      const cur = await this.db.bodies.get(id);
+      if (!node || !cur || (node.meta?.layout ?? 'flow') === layout) return;
+      const meta: PageMeta = { ...node.meta, layout, modified: new Date().toISOString() };
+      let body: string;
+      if (layout === 'canvas') {
+        const c = flowToCanvas(cur.body);
+        body = joinBlocks(c.blocks);
+        meta.canvas = boxesToHeader(c.boxes);
+      } else {
+        body = canvasToFlow(splitBlocks(cur.body), parseBoxes(node.meta?.canvas));
+        delete meta.canvas;
+      }
+      await this.db.bodies.put({ ...cur, body, rev: cur.rev + 1 });
+      await this.db.nodes.put({ ...node, meta, dirty: node.dirty === 'create' ? 'create' : 'update' });
     });
     this.onChange();
   }

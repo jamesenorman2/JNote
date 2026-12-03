@@ -41,3 +41,6 @@ See `docs/IMPORT-ONENOTE.md`.
 - **Bin**: deleted pages and sections are kept in `.jnote/trash` until you remove them.
 - **Page history** (clock button): Drive's saved versions, with restore and keep forever.
 - **Print** (printer buttons): print a page or section; choose "Save as PDF" in the print dialog for a PDF.
+- **Capture** (header button): bookmarklet, phone share sheet and Gmail label send things to the **Inbox**; use ⇄ to file a page elsewhere.
+- **Today** opens (or creates) today's daily note.
+- **Canvas**: "Flow ⇄ Canvas" turns a page into free-placed text boxes you can drag and resize.

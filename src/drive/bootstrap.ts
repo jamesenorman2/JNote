@@ -20,7 +20,11 @@ export const STANDARD_FOLDERS: readonly string[][] = [
 
 export const README_FOR_AI_NAME = 'README-for-AI.md';
 
-export const README_FOR_AI = `# JNote: notes for AI assistants
+export const README_VERSION = 2;
+const README_MARK = `<!-- jnote-readme: ${README_VERSION} -->`;
+
+export const README_FOR_AI = `${README_MARK}
+# JNote: notes for AI assistants
 
 This folder is the data store for **JNote**, James's personal notebook app.
 You may read and edit these files. Please follow these rules so the app stays consistent.
@@ -37,9 +41,12 @@ You may read and edit these files. Please follow these rules so the app stays co
 - Pages are Markdown with a YAML header (\`id\`, \`title\`, \`created\`, \`modified\`, \`tags\`, \`layout\`).
 - **Keep the \`id\` unchanged.** Links between pages depend on it. New pages may omit \`id\`; JNote assigns one.
 - To-dos are \`- [ ]\` / \`- [x]\`. Tags go in the \`tags:\` list.
-- A page with \`layout: canvas\` has a sibling \`<name>.canvas.json\` with box positions. Edit the \`.md\` text only;
-  JNote reconciles the layout.
-- To delete a page, move it to \`.jnote/trash/\` rather than deleting it outright.
+- A page with \`layout: canvas\` is a set of free-placed text boxes. The body holds each box's Markdown in order,
+  separated by a line \`<!-- block -->\`; the header's \`canvas: [[x, y, width, height], ...]\` holds one entry per box in the same order.
+  You can edit the text and add or remove blocks; blocks without a position are stacked below the others. Keep the separators.
+- Imported OneNote pages carry \`onenote_id\` in the header. Leave it alone.
+- To delete a page, move it to \`.jnote/trash/\` rather than deleting it outright (JNote's Bin lists what is there).
+- To add a note for the user to file later, create a \`.md\` file in \`Inbox/\`. Today's note is \`Daily/YYYY/MM/YYYY-MM-DD.md\`.
 `;
 
 export interface BootstrapResult {
@@ -71,9 +78,14 @@ export async function ensureJNoteRoot(drive: DriveClient, loc: JNoteLocation): P
     if (r.created) created.push(`${loc.folder}/${path.join('/')}`);
   }
 
-  if (!(await drive.findFile(root.folder.id, README_FOR_AI_NAME))) {
+  const readme = await drive.findFile(root.folder.id, README_FOR_AI_NAME);
+  if (!readme) {
     await drive.createTextFile(root.folder.id, README_FOR_AI_NAME, README_FOR_AI);
     created.push(`${loc.folder}/${README_FOR_AI_NAME}`);
+  } else if (!(await drive.downloadText(readme.id)).includes(README_MARK)) {
+    // An older copy of these instructions: bring it up to date (the file belongs to the app).
+    await drive.updateTextFile(readme.id, README_FOR_AI);
+    created.push(`${loc.folder}/${README_FOR_AI_NAME} (updated)`);
   }
 
   return { parent: parent.folder, root: root.folder, created };

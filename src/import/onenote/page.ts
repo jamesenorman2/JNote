@@ -355,7 +355,7 @@ export async function convertPage(xml: string, opts: ConvertOptions): Promise<Co
   if (ctx.counts.ink) ctx.warnings.push(`${ctx.counts.ink} handwriting/drawing item(s) were not converted (ink is not supported yet).`);
   if (ctx.stats.dropped.size) ctx.warnings.push(`Some formatting was dropped: ${[...ctx.stats.dropped].join(', ')}.`);
   if (internal) ctx.warnings.push(`${internal} link(s) to other OneNote pages were kept as-is and still point into OneNote.`);
-  if (layout === 'canvas') ctx.warnings.push('Free-form layout: shown as one column for now; the original positions are saved for later.');
+  if (layout === 'canvas') ctx.warnings.push('Free-form layout: imported as a canvas page (text boxes keep their positions; pictures and tables inside boxes are kept).');
 
   return {
     title,

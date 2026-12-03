@@ -3,6 +3,7 @@ import { fileNameFromTitle, uniqueName } from '../../model/page';
 import type { PageOrderEntry } from '../../model/sidecar';
 import type { JNoteDB, NodeRec } from '../../store/db';
 import { mimeFor, safeFileName } from '../../model/attachments';
+import { boxesToHeader, joinBlocks, normalise } from '../../model/canvas';
 import { convertPage, type ConvertedPage } from './page';
 import { countNotebook, parseHierarchy, type GroupNode, type Hierarchy, type PageRef, type SectionNode } from './hierarchy';
 
@@ -179,14 +180,15 @@ export async function runImport(
         created: conv.created ?? ref.created,
         modified: conv.modified ?? ref.modified,
         tags: conv.tags,
-        layout: 'flow',
+        layout: conv.canvas ? 'canvas' : 'flow',
         onenote_id: ref.id,
-        ...(conv.canvas ? { onenote_positions: conv.canvas.map((c) => [c.x, c.y, c.width ?? 0, c.height ?? 0].map((n) => Math.round(n))) } : {}),
+        ...(conv.canvas ? { canvas: boxesToHeader(normalise(conv.canvas.map((c) => ({ x: c.x, y: c.y, w: c.width && c.width >= 120 ? c.width : 360, h: c.height ?? 0 })))) } : {}),
       };
+      const body = conv.canvas ? joinBlocks(conv.canvas.map((c) => c.markdown)) : conv.body;
       const node: NodeRec = { id: localId(), kind: 'page', parentId: folder.id, name, loaded: true, dirty: 'create', meta };
       await db.transaction('rw', db.nodes, db.bodies, async () => {
         await db.nodes.put(node);
-        await db.bodies.put({ id: node.id, body: conv.body, rev: 1 });
+        await db.bodies.put({ id: node.id, body, rev: 1 });
       });
       order.push({ id: pageId, level: Math.min(ref.level, 2) });
       return { ...base, title: conv.title, status: conv.warnings.length ? 'warnings' : 'ok', warnings: conv.warnings, counts: conv.counts };

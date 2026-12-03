@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DriveClient, FOLDER_MIME, quote } from './client';
-import { ensureJNoteRoot, README_FOR_AI_NAME, STANDARD_FOLDERS } from './bootstrap';
+import { ensureJNoteRoot, README_FOR_AI, README_FOR_AI_NAME, STANDARD_FOLDERS } from './bootstrap';
 
 interface FakeFile {
   id: string;
@@ -36,6 +36,16 @@ function fakeDrive(seed: FakeFile[] = []) {
           (!folderOnly || f.mimeType === FOLDER_MIME),
       );
       return json({ files: hits.map(({ id, name, mimeType }) => ({ id, name, mimeType })) });
+    }
+    const one = /\/files\/([^/?]+)$/.exec(url.pathname);
+    if (one && method === 'GET' && url.searchParams.get('alt') === 'media') {
+      const f = files.find((x) => x.id === one[1]);
+      return new Response(f?.content ?? '', { status: f ? 200 : 404 });
+    }
+    if (one && method === 'PATCH' && url.pathname.startsWith('/upload')) {
+      const f = files.find((x) => x.id === one[1])!;
+      f.content = String(init!.body);
+      return json({ id: f.id, name: f.name, mimeType: f.mimeType });
     }
     if (url.pathname.endsWith('/files') && method === 'POST' && url.pathname.startsWith('/upload')) {
       const body = String(init!.body);
@@ -95,6 +105,20 @@ describe('ensureJNoteRoot', () => {
     expect(second.created).toEqual([]);
     expect(d.files.length).toBe(count);
     expect(d.files.length).toBe(1 + 1 + STANDARD_FOLDERS.length + 1);
+  });
+
+  it('refreshes an out-of-date README-for-AI but leaves a current one alone', async () => {
+    const d = fakeDrive([
+      { id: 'ai', name: '0 - Ai Brain', mimeType: FOLDER_MIME, parents: ['root'] },
+      { id: 'jn', name: 'JNote', mimeType: FOLDER_MIME, parents: ['ai'] },
+      { id: 'rd', name: README_FOR_AI_NAME, mimeType: 'text/markdown', parents: ['jn'], content: '# old instructions' },
+    ]);
+    const first = await ensureJNoteRoot(d.client, loc);
+    expect(first.created).toContain(`JNote/${README_FOR_AI_NAME} (updated)`);
+    expect(d.files.find((f) => f.id === 'rd')!.content).toBe(README_FOR_AI);
+    expect(d.files.find((f) => f.id === 'rd')!.content).toContain('<!-- block -->');
+    const second = await ensureJNoteRoot(d.client, loc);
+    expect(second.created).toEqual([]);
   });
 
   it('creates the parent folder if it is missing', async () => {

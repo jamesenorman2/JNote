@@ -160,3 +160,14 @@ input[type='checkbox'] { accent-color: var(--fg); }
 .import .sidebyside { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
 .import .sidebyside .report { max-height: 40vh; overflow: auto; }
 @media (max-width: 700px) { .import .sidebyside { grid-template-columns: 1fr; } }
+
+.canvasbar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: 0 1rem; }
+.canvasbar .grow { flex: 1; }
+.canvas { flex: 1; overflow: auto; border-top: 1px solid var(--fg); background-image: radial-gradient(var(--fg) 1px, transparent 1px); background-size: 24px 24px; background-position: 0 0; }
+.canvas .csurface { position: relative; min-width: 100%; min-height: 100%; }
+.cblock { position: absolute; border: 1px solid var(--fg); background: var(--bg); border-radius: 6px; }
+.cblock.stacked { position: static; margin: .75rem; width: auto; }
+.cblock .chandle { display: flex; justify-content: space-between; align-items: center; padding: 0 .3rem; cursor: grab; touch-action: none; border-bottom: 1px dashed var(--fg); opacity: .75; user-select: none; }
+.cblock:focus-within .chandle, .cblock:hover .chandle { opacity: 1; }
+.cblock .block-prose { padding: .4rem .7rem; min-height: 2.5rem; max-width: none; }
+.cblock .cresize { position: absolute; top: 0; right: -4px; width: 8px; height: 100%; cursor: ew-resize; touch-action: none; }
