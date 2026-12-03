@@ -1,0 +1,214 @@
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import type { Session, Workspace } from '../auth/session';
+import { resolveNav, type Nav } from '../model/nav';
+import { indexNodes } from '../model/tree';
+import type { SyncStatus } from '../sync/engine';
+import { PageEditor } from './PageEditor';
+
+const NAV_KEY = 'jnote.nav';
+
+function followAliases(nav: Nav, aliases: Record<string, string>): Nav {
+  const f = (id?: string) => {
+    let cur = id;
+    for (let i = 0; cur && aliases[cur] && i < 5; i++) cur = aliases[cur];
+    return cur;
+  };
+  return { nb: f(nav.nb), trail: nav.trail.map((t) => f(t)!), sec: f(nav.sec), page: f(nav.page) };
+}
+const loadNav = (): Nav => {
+  try {
+    return { trail: [], ...(JSON.parse(localStorage.getItem(NAV_KEY) ?? '{}') as Partial<Nav>) };
+  } catch {
+    return { trail: [] };
+  }
+};
+
+function useSyncStatus(ws: Workspace): SyncStatus {
+  return useSyncExternalStore(
+    (cb) => ws.engine.subscribe(cb),
+    () => ws.engine.status,
+  );
+}
+
+function SyncBadge({ status, onSignIn }: { status: SyncStatus; onSignIn: () => void }) {
+  const { state, pending, loading } = status;
+  if (state === 'auth')
+    return (
+      <button className="badge warn" onClick={onSignIn}>
+        Sign in to sync{pending ? ` · ${pending} waiting` : ''}
+      </button>
+    );
+  if (state === 'offline') return <span className="badge warn">Offline{pending ? ` · ${pending} waiting` : ''}</span>;
+  if (state === 'error') return <span className="badge bad" title={status.message}>Sync problem</span>;
+  if (loading > 0) return <span className="badge">Downloading {loading} page{loading === 1 ? '' : 's'}…</span>;
+  if (state === 'syncing' || pending > 0) return <span className="badge">Saving…</span>;
+  return <span className="badge ok">Synced ✓</span>;
+}
+
+export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; session: Session; onSignOut: () => void }) {
+  const status = useSyncStatus(ws);
+  const nodes = useLiveQuery(() => ws.db.nodes.toArray(), [ws]);
+  const [nav, setNav] = useState<Nav>(loadNav);
+  const [mobilePane, setMobilePane] = useState<'pages' | 'editor'>('pages');
+
+  const aliases = useLiveQuery(() => ws.db.aliases(), [ws]);
+  const ix = useMemo(() => indexNodes(nodes ?? [], ws.rootId), [nodes, ws.rootId]);
+  // A notebook/section/page created offline gets its real id after syncing; keep the selection on it.
+  const current = useMemo(() => followAliases(nav, aliases ?? {}), [nav, aliases]);
+  const r = useMemo(() => resolveNav(ix, current), [ix, current]);
+
+  useEffect(() => localStorage.setItem(NAV_KEY, JSON.stringify(nav)), [nav]);
+
+  const selectedPageRow = r.pages.find((p) => p.node.id === r.page?.id);
+  const ask = (label: string, initial = '') => prompt(label, initial)?.trim() || null;
+
+  async function addNotebook() {
+    const name = ask('Notebook name');
+    if (!name) return;
+    const id = await ws.repo.createNotebook(name);
+    setNav({ nb: id, trail: [] });
+  }
+  async function addFolder(role: 'section' | 'group') {
+    if (!r.container) return;
+    const name = ask(role === 'section' ? 'Section name' : 'Section group name');
+    if (!name) return;
+    const id = await ws.repo.createFolder(r.container.id, name, role);
+    setNav({ nb: r.notebook!.id, trail: r.trail.map((t) => t.id).concat(role === 'group' ? [id] : []), sec: role === 'section' ? id : undefined });
+  }
+  async function addPage() {
+    if (!r.section) return;
+    const id = await ws.repo.createPage(r.section.id);
+    setNav({ nb: r.notebook!.id, trail: r.trail.map((t) => t.id), sec: r.section.id, page: id });
+    setMobilePane('editor');
+  }
+  async function rename(id: string, current: string) {
+    const name = ask('New name', current);
+    if (name) await ws.repo.renameFolder(id, name);
+  }
+  async function remove(id: string, what: string, name: string) {
+    if (!confirm(`Delete ${what} "${name}"? It moves to the Drive bin, where it can be restored.`)) return;
+    await ws.repo.deleteNode(id);
+  }
+
+  if (!nodes) return <div className="shell"><p className="muted pad">Opening your notes…</p></div>;
+
+  const pageActions = (action: 'up' | 'down' | 'indent' | 'outdent') => r.page && ws.repo.reorderPage(r.page.id, action);
+
+  return (
+    <div className="shell workspace">
+      <header>
+        <span className="brand">JNote</span>
+        <select
+          aria-label="Notebook"
+          value={r.notebook?.id ?? ''}
+          onChange={(e) => setNav({ nb: e.target.value, trail: [] })}
+          disabled={r.notebooks.length === 0}
+        >
+          {r.notebooks.length === 0 && <option value="">No notebooks yet</option>}
+          {r.notebooks.map((n) => (
+            <option key={n.id} value={n.id}>{n.name}</option>
+          ))}
+        </select>
+        <button className="ghost" title="New notebook" onClick={addNotebook}>＋ Notebook</button>
+        {r.notebook && (
+          <>
+            <button className="ghost" title="Rename notebook" onClick={() => rename(r.notebook!.id, r.notebook!.name)}>✎</button>
+            <button className="ghost" title="Delete notebook" onClick={() => remove(r.notebook!.id, 'notebook', r.notebook!.name)}>🗑</button>
+          </>
+        )}
+        <span className="grow" />
+        <SyncBadge status={status} onSignIn={() => session.auth.signIn().then(() => ws.engine.sync()).catch(() => {})} />
+        <button className="ghost" onClick={onSignOut}>Sign out</button>
+      </header>
+
+      {status.notices.length > 0 && (
+        <div className="notices" role="status">
+          {status.notices.map((n, i) => <p key={i}>{n}</p>)}
+          <button className="ghost" onClick={() => ws.engine.dismissNotices()}>Dismiss</button>
+        </div>
+      )}
+
+      {!r.notebook ? (
+        <main className="empty">
+          <h2>Welcome to JNote</h2>
+          <p className="muted">{status.state === 'syncing' || status.loading ? 'Reading your Drive folder…' : 'No notebooks yet. Create your first one.'}</p>
+          <button onClick={addNotebook}>Create a notebook</button>
+        </main>
+      ) : (
+        <>
+          <nav className="tabs" aria-label="Sections">
+            {r.trail.length > 0 && (
+              <button className="tab up" onClick={() => setNav({ nb: r.notebook!.id, trail: r.trail.slice(0, -1).map((t) => t.id) })}>
+                ‹ {r.trail[r.trail.length - 1].name}
+              </button>
+            )}
+            {r.tabs.map((t) => {
+              const active = t.role === 'section' && r.section?.id === t.node.id;
+              return (
+                <button
+                  key={t.loose ? 'loose' : t.node.id}
+                  className={`tab${active ? ' active' : ''}`}
+                  onClick={() =>
+                    t.role === 'group'
+                      ? setNav({ nb: r.notebook!.id, trail: [...r.trail.map((x) => x.id), t.node.id] })
+                      : setNav({ nb: r.notebook!.id, trail: r.trail.map((x) => x.id), sec: t.node.id })
+                  }
+                  onDoubleClick={() => !t.loose && rename(t.node.id, t.node.name)}
+                  title={t.loose ? 'Pages not in a section' : t.node.name}
+                >
+                  {t.role === 'group' ? '📁 ' : ''}{t.loose ? 'Unsorted' : t.node.name}
+                </button>
+              );
+            })}
+            <button className="tab add" title="New section" onClick={() => addFolder('section')}>＋ Section</button>
+            <button className="tab add" title="New section group" onClick={() => addFolder('group')}>＋ Group</button>
+            {r.section && !r.tabs.find((t) => t.node.id === r.section!.id)?.loose && (
+              <>
+                <button className="tab add" title="Rename section" onClick={() => rename(r.section!.id, r.section!.name)}>✎</button>
+                <button className="tab add" title="Delete section" onClick={() => remove(r.section!.id, 'section', r.section!.name)}>🗑</button>
+              </>
+            )}
+          </nav>
+
+          <div className={`body pane-${mobilePane}`}>
+            <aside className="pages" aria-label="Pages">
+              <button className="add-page" onClick={addPage} disabled={!r.section}>＋ Add page</button>
+              {!r.section && <p className="muted pad">Create a section first, then add pages to it.</p>}
+              {r.page && selectedPageRow && (
+                <div className="page-actions" role="toolbar" aria-label="Page actions">
+                  <button title="Move up" onClick={() => pageActions('up')}>↑</button>
+                  <button title="Move down" onClick={() => pageActions('down')}>↓</button>
+                  <button title="Make subpage" onClick={() => pageActions('indent')}>⇥</button>
+                  <button title="Promote to page" onClick={() => pageActions('outdent')}>⇤</button>
+                  <button title="Delete page" onClick={() => remove(r.page!.id, 'page', r.page!.meta?.title ?? r.page!.name)}>🗑</button>
+                </div>
+              )}
+              <ul>
+                {r.pages.map(({ node, level }) => (
+                  <li key={node.id}>
+                    <button
+                      className={`page-row${node.id === r.page?.id ? ' active' : ''}`}
+                      style={{ paddingLeft: 12 + level * 16 }}
+                      onClick={() => {
+                        setNav({ nb: r.notebook!.id, trail: r.trail.map((x) => x.id), sec: r.section!.id, page: node.id });
+                        setMobilePane('editor');
+                      }}
+                    >
+                      {node.meta?.title ?? node.name}
+                      {node.dirty === 'create' || node.dirty === 'update' ? <span className="dot" title="Not synced yet" /> : null}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </aside>
+            <main className="editor">
+              <button className="back" onClick={() => setMobilePane('pages')}>‹ Pages</button>
+              {r.page ? <PageEditor ws={ws} pageId={r.page.id} /> : <div className="editor-empty muted">{r.section ? 'No pages yet. Add one to start writing.' : 'Create a section to begin.'}</div>}
+            </main>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

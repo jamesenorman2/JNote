@@ -1,0 +1,484 @@
+import {
+  AuthError,
+  DriveError,
+  FOLDER_MIME,
+  type DriveApi,
+  type DriveChange,
+  type DriveFile,
+} from '../drive/client';
+import { isLocalId, localId, ulid } from '../lib/id';
+import { fileNameFromTitle, isPageFile, parsePage, serializePage, stripExt, uniqueName } from '../model/page';
+import { parseSidecar, serializeSidecar, sidecarFileName, SIDECAR_NAMES } from '../model/sidecar';
+import type { JNoteDB, NodeRec } from '../store/db';
+
+export interface SyncStatus {
+  state: 'idle' | 'syncing' | 'offline' | 'auth' | 'error';
+  /** Local changes not yet in Drive. */
+  pending: number;
+  /** Pages still being downloaded. */
+  loading: number;
+  lastSync?: number;
+  message?: string;
+  /** Things the user should know about (e.g. a conflict copy was made). */
+  notices: string[];
+}
+
+const JSON_MIME = 'application/json';
+
+export function isNetworkError(e: unknown): boolean {
+  return e instanceof TypeError || (e instanceof DriveError && (e.status === 0 || e.status === 429 || e.status >= 500));
+}
+export function isAuthError(e: unknown): boolean {
+  return e instanceof AuthError || (e instanceof DriveError && e.status === 401);
+}
+
+async function pool<T>(items: T[], size: number, fn: (item: T) => Promise<void>): Promise<void> {
+  const queue = [...items];
+  await Promise.all(
+    Array.from({ length: Math.min(size, queue.length) }, async () => {
+      for (let item = queue.shift(); item !== undefined; item = queue.shift()) await fn(item);
+    }),
+  );
+}
+
+export class SyncEngine {
+  status: SyncStatus = { state: 'idle', pending: 0, loading: 0, notices: [] };
+  private chain: Promise<unknown> = Promise.resolve();
+  private listeners = new Set<() => void>();
+  private pushTimer: ReturnType<typeof setTimeout> | undefined;
+  private hydrating: Promise<void> | null = null;
+  private stopFns: Array<() => void> = [];
+
+  constructor(
+    readonly db: JNoteDB,
+    private readonly drive: DriveApi,
+    readonly rootId: string,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+
+  // ---- status ---------------------------------------------------------------------------
+
+  subscribe(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+  private set(patch: Partial<SyncStatus>): void {
+    this.status = { ...this.status, ...patch };
+    this.listeners.forEach((l) => l());
+  }
+  dismissNotices(): void {
+    this.set({ notices: [] });
+  }
+  private notice(text: string): void {
+    this.set({ notices: [...this.status.notices, text] });
+  }
+  async refreshPending(): Promise<void> {
+    const nodes = await this.db.nodes.toArray();
+    this.set({ pending: nodes.filter((n) => n.dirty || n.sidecarDirty).length });
+  }
+
+  // ---- lifecycle ------------------------------------------------------------------------
+
+  /** Begin background syncing: now, every 30s while visible, when the tab regains focus, and when back online. */
+  start(): void {
+    const kick = () => void this.sync();
+    const onVisible = () => document.visibilityState === 'visible' && kick();
+    const timer = setInterval(() => document.visibilityState === 'visible' && kick(), 30_000);
+    window.addEventListener('online', kick);
+    document.addEventListener('visibilitychange', onVisible);
+    this.stopFns.push(
+      () => clearInterval(timer),
+      () => window.removeEventListener('online', kick),
+      () => document.removeEventListener('visibilitychange', onVisible),
+    );
+    kick();
+  }
+  stop(): void {
+    this.stopFns.forEach((f) => f());
+    this.stopFns = [];
+    clearTimeout(this.pushTimer);
+  }
+
+  /** Call after a local edit: syncs shortly after the user pauses. */
+  schedulePush(delayMs = 2000): void {
+    void this.refreshPending();
+    clearTimeout(this.pushTimer);
+    this.pushTimer = setTimeout(() => void this.sync(), delayMs);
+  }
+
+  private enqueue<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.chain.then(fn, fn);
+    this.chain = run.catch(() => undefined);
+    return run;
+  }
+
+  /** One full cycle: pull changes from Drive, push local changes, then download any pages still missing. */
+  sync(): Promise<void> {
+    return this.enqueue(async () => {
+      this.set({ state: 'syncing' });
+      try {
+        await this.pull();
+        await this.push();
+        this.set({ state: 'idle', lastSync: Date.now(), message: undefined });
+      } catch (e) {
+        this.handleError(e);
+      } finally {
+        await this.refreshPending();
+      }
+      void this.hydrate();
+    });
+  }
+
+  private handleError(e: unknown): void {
+    if (isAuthError(e)) this.set({ state: 'auth', message: 'Sign in again to keep syncing' });
+    else if (isNetworkError(e)) this.set({ state: 'offline', message: 'Offline: changes are saved on this device' });
+    else this.set({ state: 'error', message: (e as Error).message || 'Sync failed' });
+  }
+
+  // ---- pull -----------------------------------------------------------------------------
+
+  private async pull(): Promise<void> {
+    const saved = await this.db.getKv<string>('changesToken');
+    if (!saved) return this.fullCrawl();
+
+    const changes: DriveChange[] = [];
+    let pageToken = saved;
+    let next: string | undefined;
+    for (;;) {
+      const r = await this.drive.listChanges(pageToken);
+      changes.push(...r.changes);
+      if (r.nextPageToken) pageToken = r.nextPageToken;
+      else {
+        next = r.newStartPageToken;
+        break;
+      }
+    }
+    await this.applyChanges(changes);
+    if (next) await this.db.setKv('changesToken', next);
+  }
+
+  /** Read the whole JNote folder tree. Used on first run and by "resync". */
+  async fullCrawl(): Promise<void> {
+    const startToken = await this.drive.getStartPageToken(); // taken first so nothing is missed while crawling
+    const seen = new Set<string>();
+    await this.crawl([this.rootId], seen);
+    for (const n of await this.db.nodes.toArray()) {
+      if (!seen.has(n.id) && !isLocalId(n.id) && !n.dirty) await this.db.removeSubtree(n.id);
+    }
+    await this.db.setKv('changesToken', startToken);
+  }
+
+  private async crawl(start: string[], seen: Set<string>): Promise<void> {
+    let level = start;
+    while (level.length) {
+      const nextLevel: string[] = [];
+      await pool(level, 4, async (folderId) => {
+        for (const f of await this.drive.listChildren(folderId)) {
+          if (f.mimeType === FOLDER_MIME) {
+            seen.add(f.id);
+            await this.upsertFolder(f);
+            nextLevel.push(f.id);
+          } else if (SIDECAR_NAMES[f.name] && folderId !== this.rootId) {
+            await this.applySidecarFile(f, folderId);
+          } else if (isPageFile(f.name) && folderId !== this.rootId) {
+            seen.add(f.id);
+            await this.upsertPage(f);
+          }
+        }
+      });
+      level = nextLevel;
+    }
+  }
+
+  private async applyChanges(all: DriveChange[]): Promise<void> {
+    const latest = new Map<string, DriveChange>();
+    for (const c of all) latest.set(c.fileId, c); // later entries supersede earlier ones
+    let remaining = [...latest.values()];
+    const newFolders: string[] = [];
+
+    // A child can arrive before its parent folder in the same batch, so repeat until nothing more applies.
+    for (;;) {
+      const stuck: DriveChange[] = [];
+      for (const c of remaining) {
+        if (!(await this.applyChange(c, newFolders))) stuck.push(c);
+      }
+      if (stuck.length === remaining.length) break;
+      remaining = stuck;
+    }
+    // Folders that appeared (e.g. moved in from elsewhere in Drive) may hold files we got no change for.
+    if (newFolders.length) await this.crawl(newFolders, new Set());
+  }
+
+  /** Returns false if the change refers to a parent we do not know yet (retry later). */
+  private async applyChange(c: DriveChange, newFolders: string[]): Promise<boolean> {
+    const f = c.file;
+    if (c.removed || !f || f.trashed) {
+      await this.applyRemoval(c.fileId);
+      return true;
+    }
+    const parentId = f.parents?.[0];
+    const parent = parentId ? await this.db.nodes.get(parentId) : undefined;
+    const inTree = parentId === this.rootId || (!!parent && parent.dirty !== 'trash');
+    if (!inTree) {
+      if (await this.db.nodes.get(f.id)) {
+        await this.applyRemoval(f.id); // moved out of JNote
+        return true;
+      }
+      return false;
+    }
+    if (f.mimeType === FOLDER_MIME) {
+      const isNew = !(await this.db.nodes.get(f.id));
+      await this.upsertFolder(f);
+      if (isNew) newFolders.push(f.id);
+    } else if (SIDECAR_NAMES[f.name]) {
+      if (parentId !== this.rootId) await this.applySidecarFile(f, parentId!);
+    } else if (isPageFile(f.name) && parentId !== this.rootId) {
+      await this.upsertPage(f);
+    }
+    return true;
+  }
+
+  private async applyRemoval(id: string): Promise<void> {
+    const node = await this.db.nodes.get(id);
+    if (node) {
+      if (node.kind === 'page' && node.dirty === 'update') {
+        // Deleted elsewhere but edited here: keep our version by re-creating it.
+        await this.db.replaceId(id, localId(), { dirty: 'create', remoteVersion: undefined, remoteName: undefined });
+        this.notice(`"${node.meta?.title ?? node.name}" was deleted elsewhere, but you had edited it. It has been restored.`);
+      } else {
+        await this.db.removeSubtree(id);
+      }
+    }
+    await this.db.nodes
+      .filter((n) => n.sidecarFileId === id)
+      .modify({ sidecarFileId: undefined, sidecarVersion: undefined, sidecar: undefined });
+  }
+
+  private async upsertFolder(f: DriveFile): Promise<void> {
+    const existing = await this.db.nodes.get(f.id);
+    const parentId = f.parents?.[0] ?? this.rootId;
+    if (!existing) {
+      await this.db.nodes.put({ id: f.id, kind: 'folder', parentId, name: f.name, remoteVersion: f.version, remoteName: f.name });
+      return;
+    }
+    if (existing.dirty) return; // local rename/delete pending wins
+    await this.db.nodes.put({ ...existing, parentId, name: f.name, remoteVersion: f.version, remoteName: f.name });
+  }
+
+  private async upsertPage(f: DriveFile): Promise<void> {
+    const existing = await this.db.nodes.get(f.id);
+    const parentId = f.parents?.[0] ?? '';
+    const name = stripExt(f.name);
+    if (!existing) {
+      await this.db.nodes.put({
+        id: f.id, kind: 'page', parentId, name, meta: { title: name },
+        loaded: false, remoteVersion: f.version, remoteName: name,
+      });
+      return;
+    }
+    if (existing.remoteVersion === f.version) return; // our own change coming back
+    if (existing.dirty === 'trash') return;
+    if (existing.dirty === 'update') {
+      await this.conflictCopy(existing, f);
+      return;
+    }
+    await this.db.nodes.put({ ...existing, parentId, name, remoteVersion: f.version, remoteName: name, loaded: false });
+  }
+
+  /** Both sides changed the page: keep Drive's version in place and save ours as a separate "(conflict …)" page. */
+  private async conflictCopy(existing: NodeRec, remote: DriveFile): Promise<void> {
+    const body = await this.db.bodies.get(existing.id);
+    const title = `${existing.meta?.title ?? existing.name} (conflict ${this.now().toISOString().slice(0, 10)})`;
+    const siblings = await this.db.nodes.where('parentId').equals(existing.parentId).toArray();
+    const name = uniqueName(fileNameFromTitle(title), siblings.map((s) => s.name));
+    const copy: NodeRec = {
+      id: localId(), kind: 'page', parentId: existing.parentId, name,
+      meta: { ...existing.meta, id: ulid(), title }, loaded: true, dirty: 'create',
+    };
+    await this.db.transaction('rw', this.db.nodes, this.db.bodies, async () => {
+      await this.db.nodes.put(copy);
+      await this.db.bodies.put({ id: copy.id, body: body?.body ?? '', rev: 1 });
+      await this.db.nodes.put({
+        ...existing, name: stripExt(remote.name), remoteVersion: remote.version, remoteName: stripExt(remote.name),
+        dirty: undefined, loaded: false,
+      });
+    });
+    this.notice(`"${existing.meta?.title ?? existing.name}" was edited here and elsewhere. Your version was saved as "${title}".`);
+  }
+
+  private async applySidecarFile(f: DriveFile, folderId: string): Promise<void> {
+    const folder = await this.db.nodes.get(folderId);
+    if (!folder || folder.sidecarVersion === f.version) return;
+    if (folder.sidecarDirty) return; // local ordering change pending wins
+    const sidecar = parseSidecar(await this.drive.downloadText(f.id));
+    const role = SIDECAR_NAMES[f.name];
+    await this.db.nodes.put({
+      ...folder, sidecar, sidecarFileId: f.id, sidecarVersion: f.version,
+      role: folder.parentId === this.rootId ? folder.role : role,
+    });
+  }
+
+  // ---- download page bodies -------------------------------------------------------------
+
+  /** Download every page whose text we do not have yet. Runs in the background; resolves when finished. */
+  hydrate(): Promise<void> {
+    if (!this.hydrating) {
+      this.hydrating = this.runHydrate().finally(() => {
+        this.hydrating = null;
+        this.set({ loading: 0 });
+      });
+    }
+    return this.hydrating;
+  }
+
+  private async runHydrate(): Promise<void> {
+    try {
+      const todo = await this.db.nodes.filter((n) => n.kind === 'page' && n.loaded === false && n.dirty !== 'trash').primaryKeys();
+      this.set({ loading: todo.length });
+      let left = todo.length;
+      await pool(todo, 6, async (id) => {
+        try {
+          await this.loadPage(id);
+        } finally {
+          this.set({ loading: --left });
+        }
+      });
+    } catch (e) {
+      if (isNetworkError(e)) this.set({ state: 'offline', message: 'Offline: changes are saved on this device' });
+      else if (isAuthError(e)) this.handleError(e);
+    }
+  }
+
+  /** Make sure one page's text is on this device (used when the user opens it). */
+  async ensureLoaded(id: string): Promise<void> {
+    await this.loadPage(id);
+  }
+
+  private async loadPage(id: string): Promise<void> {
+    const node = await this.db.nodes.get(id);
+    if (!node || node.loaded || isLocalId(id) || node.dirty) return;
+    const parsed = parsePage(await this.drive.downloadText(id));
+    await this.db.transaction('rw', this.db.nodes, this.db.bodies, async () => {
+      const cur = await this.db.nodes.get(id);
+      if (!cur || cur.loaded || cur.dirty) return;
+      const meta = { ...parsed.meta };
+      const needsId = !meta.id;
+      if (needsId) meta.id = ulid(); // pages written by other tools get a stable id, written back on next sync
+      if (!meta.title) meta.title = stripExt(cur.name);
+      const old = await this.db.bodies.get(id);
+      await this.db.bodies.put({ id, body: parsed.body, rev: (old?.rev ?? 0) + 1 });
+      await this.db.nodes.put({ ...cur, meta, loaded: true, dirty: needsId ? 'update' : undefined });
+    });
+    await this.refreshPending();
+    if ((await this.db.nodes.get(id))?.dirty === 'update') this.schedulePush(500); // write the new id back promptly
+  }
+
+  // ---- push -----------------------------------------------------------------------------
+
+  private async push(): Promise<void> {
+    await this.pushFolders();
+    await this.pushSidecars();
+    await this.pushPageUpdates();
+    await this.pushPageCreates();
+    await this.pushTrash();
+  }
+
+  private async pushFolders(): Promise<void> {
+    for (;;) {
+      const ready = await this.db.nodes
+        .filter((n) => n.kind === 'folder' && n.dirty === 'create' && !isLocalId(n.parentId))
+        .toArray();
+      if (!ready.length) break;
+      for (const n of ready) {
+        const f = await this.drive.createFolder(n.parentId, n.name);
+        await this.db.replaceId(n.id, f.id, { dirty: undefined, remoteVersion: f.version, remoteName: n.name });
+      }
+    }
+    const renamed = await this.db.nodes.filter((n) => n.kind === 'folder' && n.dirty === 'update').toArray();
+    for (const n of renamed) {
+      const f = await this.drive.rename(n.id, n.name);
+      const cur = await this.db.nodes.get(n.id);
+      if (cur) await this.db.nodes.put({ ...cur, dirty: cur.name === n.name ? undefined : 'update', remoteVersion: f.version, remoteName: n.name });
+    }
+  }
+
+  private async pushSidecars(): Promise<void> {
+    const todo = await this.db.nodes
+      .filter((n) => n.kind === 'folder' && !!n.sidecarDirty && !isLocalId(n.id) && n.dirty !== 'trash')
+      .toArray();
+    for (const n of todo) {
+      const content = serializeSidecar(n.sidecar ?? {});
+      const role = n.parentId === this.rootId ? 'notebook' : n.role === 'group' ? 'group' : 'section';
+      const f = n.sidecarFileId
+        ? await this.drive.updateTextFile(n.sidecarFileId, content, JSON_MIME)
+        : await this.drive.createTextFile(n.id, sidecarFileName(role), content, JSON_MIME);
+      const cur = await this.db.nodes.get(n.id);
+      if (!cur) continue;
+      const unchanged = JSON.stringify(cur.sidecar) === JSON.stringify(n.sidecar);
+      await this.db.nodes.put({ ...cur, sidecarFileId: f.id, sidecarVersion: f.version, sidecarDirty: unchanged ? false : true });
+    }
+  }
+
+  private async pushPageUpdates(): Promise<void> {
+    const todo = await this.db.nodes.filter((n) => n.kind === 'page' && n.dirty === 'update').toArray();
+    for (const n of todo) {
+      const bodyRec = await this.db.bodies.get(n.id);
+      const body = bodyRec?.body ?? '';
+      const content = serializePage(n.meta ?? {}, body);
+
+      let remote: DriveFile | undefined;
+      try {
+        remote = await this.drive.getFile(n.id);
+      } catch (e) {
+        if (!(e instanceof DriveError && e.status === 404)) throw e;
+      }
+      if (!remote || remote.trashed) {
+        await this.db.replaceId(n.id, localId(), { dirty: 'create', remoteVersion: undefined, remoteName: undefined });
+        continue;
+      }
+      if (remote.version !== n.remoteVersion) {
+        await this.conflictCopy(n, remote);
+        continue;
+      }
+      let f = await this.drive.updateTextFile(n.id, content);
+      if (n.name !== n.remoteName) f = await this.drive.rename(n.id, `${n.name}.md`);
+
+      const cur = await this.db.nodes.get(n.id);
+      if (!cur) continue;
+      const curBody = (await this.db.bodies.get(n.id))?.body ?? '';
+      const edited = cur.meta?.modified !== n.meta?.modified || cur.name !== n.name || curBody !== body;
+      await this.db.nodes.put({ ...cur, remoteVersion: f.version, remoteName: n.name, dirty: edited ? 'update' : undefined });
+    }
+  }
+
+  private async pushPageCreates(): Promise<void> {
+    const todo = await this.db.nodes
+      .filter((n) => n.kind === 'page' && n.dirty === 'create' && !isLocalId(n.parentId))
+      .toArray();
+    for (const n of todo) {
+      const body = (await this.db.bodies.get(n.id))?.body ?? '';
+      const f = await this.drive.createTextFile(n.parentId, `${n.name}.md`, serializePage(n.meta ?? {}, body));
+      await this.db.replaceId(n.id, f.id, { dirty: undefined, remoteVersion: f.version, remoteName: n.name });
+      // The user may have kept typing while the upload was in flight: if so, that text still has to be sent.
+      const cur = await this.db.nodes.get(f.id);
+      const curBody = (await this.db.bodies.get(f.id))?.body ?? '';
+      if (cur && (cur.meta?.modified !== n.meta?.modified || cur.name !== n.name || curBody !== body)) {
+        await this.db.nodes.put({ ...cur, dirty: 'update' });
+      }
+    }
+  }
+
+  private async pushTrash(): Promise<void> {
+    const todo = await this.db.nodes.filter((n) => n.dirty === 'trash').toArray();
+    for (const n of todo) {
+      if (!isLocalId(n.id)) {
+        try {
+          await this.drive.trash(n.id);
+        } catch (e) {
+          if (!(e instanceof DriveError && e.status === 404)) throw e;
+        }
+      }
+      await this.db.removeSubtree(n.id);
+    }
+  }
+}

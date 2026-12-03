@@ -1,0 +1,313 @@
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeDrive } from '../test/fakeDrive';
+import { JNoteDB, type NodeRec } from '../store/db';
+import { Repo } from '../store/repo';
+import { SyncEngine } from './engine';
+import { isLocalId } from '../lib/id';
+import { parsePage } from '../model/page';
+
+let n = 0;
+let drive: FakeDrive, db: JNoteDB, engine: SyncEngine, repo: Repo;
+
+beforeEach(() => {
+  drive = new FakeDrive();
+  db = new JNoteDB(`test-${++n}`);
+  engine = new SyncEngine(db, drive, 'root', () => new Date('2026-12-03T12:00:00Z'));
+  repo = new Repo(db, 'root');
+});
+
+const sync = async () => {
+  await engine.sync();
+  await engine.hydrate();
+  await engine.sync(); // second pass settles echoes of our own changes
+  await engine.hydrate();
+};
+const pages = async (): Promise<NodeRec[]> => (await db.nodes.toArray()).filter((x) => x.kind === 'page');
+const pageByTitle = async (t: string) => (await pages()).find((p) => p.meta?.title === t)!;
+const body = async (id: string) => (await db.bodies.get(id))?.body;
+
+/** Notebook "Work" > section "Plans" > page "First", fully synced. */
+async function seeded() {
+  const nb = await repo.createNotebook('Work');
+  const sec = await repo.createFolder(nb, 'Plans', 'section');
+  const pg = await repo.createPage(sec, 'First');
+  await repo.setPageBody(pg, 'Hello **world**\n');
+  await sync();
+  return pageByTitle('First');
+}
+
+describe('first sync', () => {
+  it('reads the folder tree, sidecars and pages from Drive', async () => {
+    const nb = drive.addFolder('root', 'Work');
+    drive.addFile(nb, '_notebook.json', '{"color":"#336699"}');
+    const sec = drive.addFolder(nb, 'Plans');
+    drive.addFile(sec, '_section.json', '{"pages":[{"id":"P2","level":0},{"id":"P1","level":1}]}');
+    drive.addFile(sec, 'One.md', '---\nid: P1\ntitle: One\n---\nfirst body\n');
+    drive.addFile(sec, 'Two.md', '---\nid: P2\ntitle: Two\n---\nsecond body\n');
+    drive.addFile('root', 'README-for-AI.md', 'ignore me');
+
+    await sync();
+
+    const folders = (await db.nodes.toArray()).filter((x) => x.kind === 'folder');
+    expect(folders.map((f) => f.name).sort()).toEqual(['Plans', 'Work']);
+    expect(folders.find((f) => f.name === 'Work')!.sidecar?.color).toBe('#336699');
+    expect((await pages()).map((p) => p.meta?.title).sort()).toEqual(['One', 'Two']);
+    expect(await body((await pageByTitle('One')).id)).toBe('first body\n');
+    expect(engine.status.state).toBe('idle');
+  });
+});
+
+describe('local changes reach Drive', () => {
+  it('creates folders, sidecars and pages with front matter, in the right place', async () => {
+    await seeded();
+    const work = drive.child('root', 'Work')!;
+    const plans = drive.child(work.id, 'Plans')!;
+    const file = drive.child(plans.id, 'First.md')!;
+    expect(file).toBeTruthy();
+    const parsed = parsePage(drive.text(file.id));
+    expect(parsed.meta.title).toBe('First');
+    expect(parsed.meta.id).toHaveLength(26);
+    expect(parsed.body).toBe('Hello **world**\n');
+    expect(drive.child(work.id, '_notebook.json')).toBeTruthy();
+    const order = JSON.parse(drive.text(drive.child(plans.id, '_section.json')!.id));
+    expect(order.pages).toEqual([{ id: parsed.meta.id, level: 0 }]);
+    // no temporary ids left behind
+    expect((await db.nodes.toArray()).some((x) => isLocalId(x.id))).toBe(false);
+    expect(engine.status.pending).toBe(0);
+  });
+
+  it('sends edits and renames when the title changes', async () => {
+    const p = await seeded();
+    await repo.setPageBody(p.id, 'changed text\n');
+    await repo.setPageTitle(p.id, 'Renamed page');
+    await sync();
+    const plans = drive.child(drive.child('root', 'Work')!.id, 'Plans')!;
+    expect(drive.child(plans.id, 'First.md')).toBeUndefined();
+    const file = drive.child(plans.id, 'Renamed page.md')!;
+    expect(parsePage(drive.text(file.id)).body).toBe('changed text\n');
+  });
+
+  it('does not re-download its own changes', async () => {
+    await seeded();
+    drive.calls.length = 0;
+    await engine.sync();
+    expect(drive.calls).not.toContain('downloadText');
+    expect((await pages())[0].loaded).toBe(true);
+  });
+
+  it('moves deleted pages to the Drive bin', async () => {
+    const p = await seeded();
+    await repo.deleteNode(p.id);
+    await sync();
+    const plans = drive.child(drive.child('root', 'Work')!.id, 'Plans')!;
+    expect(drive.child(plans.id, 'First.md')).toBeUndefined();
+    expect(await pages()).toHaveLength(0);
+  });
+
+  it('a page created and deleted before ever syncing never reaches Drive', async () => {
+    const nb = await repo.createNotebook('Temp');
+    const sec = await repo.createFolder(nb, 'S', 'section');
+    const pg = await repo.createPage(sec);
+    await repo.deleteNode(pg);
+    await sync();
+    expect(await pages()).toHaveLength(0);
+    expect([...drive.files.values()].some((f) => f.name.endsWith('.md'))).toBe(false);
+  });
+
+  it('keeps unique file names for pages with the same title', async () => {
+    const nb = await repo.createNotebook('N');
+    const sec = await repo.createFolder(nb, 'S', 'section');
+    await repo.createPage(sec, 'Notes');
+    await repo.createPage(sec, 'Notes');
+    await sync();
+    const s = drive.child(drive.child('root', 'N')!.id, 'S')!;
+    expect(drive.child(s.id, 'Notes.md')).toBeTruthy();
+    expect(drive.child(s.id, 'Notes (2).md')).toBeTruthy();
+  });
+
+  it('saves subpage indent and order', async () => {
+    const nb = await repo.createNotebook('N');
+    const sec = await repo.createFolder(nb, 'S', 'section');
+    const a = await repo.createPage(sec, 'A');
+    const b = await repo.createPage(sec, 'B');
+    await repo.reorderPage(b, 'indent');
+    await sync();
+    const s = drive.child(drive.child('root', 'N')!.id, 'S')!;
+    const order = JSON.parse(drive.text(drive.child(s.id, '_section.json')!.id)).pages;
+    const idOf = async (id: string) => (await db.nodes.get(id))?.meta?.id;
+    expect(order).toEqual([
+      { id: (await db.nodes.toArray()).find((x) => x.meta?.title === 'A')!.meta!.id, level: 0 },
+      { id: (await db.nodes.toArray()).find((x) => x.meta?.title === 'B')!.meta!.id, level: 1 },
+    ]);
+    void a; void idOf;
+  });
+});
+
+describe('changes made outside JNote (e.g. by Claude)', () => {
+  it('shows an edited page and tells the editor to reload', async () => {
+    const p = await seeded();
+    const revBefore = (await db.bodies.get(p.id))!.rev;
+    drive.edit(p.id, '---\nid: ' + p.meta!.id + '\ntitle: First\n---\nEdited by Claude\n');
+    await sync();
+    expect(await body(p.id)).toBe('Edited by Claude\n');
+    expect((await db.bodies.get(p.id))!.rev).toBeGreaterThan(revBefore);
+  });
+
+  it('picks up a new page, and gives it an id when the file has none', async () => {
+    const p = await seeded();
+    const newId = drive.addFile(p.parentId, 'From Claude.md', '# Plain note\n\nNo front matter here.\n');
+    await sync();
+    const added = (await pages()).find((x) => x.id === newId)!;
+    expect(added.meta?.id).toHaveLength(26);
+    expect(await body(newId)).toBe('# Plain note\n\nNo front matter here.\n');
+    // the id was written back to the file so links stay stable
+    expect(parsePage(drive.text(newId)).meta.id).toBe(added.meta!.id);
+    expect(parsePage(drive.text(newId)).body).toBe('# Plain note\n\nNo front matter here.\n');
+  });
+
+  it('picks up a new section folder with pages in it', async () => {
+    const p = await seeded();
+    const nb = (await db.nodes.get(p.parentId))!.parentId;
+    const sec = drive.addFolder(nb, 'Made by AI');
+    drive.addFile(sec, 'Idea.md', 'just an idea\n');
+    await sync();
+    const idea = (await pages()).find((x) => x.name === 'Idea')!;
+    expect(idea).toBeTruthy();
+    expect(await body(idea.id)).toBe('just an idea\n');
+  });
+
+  it('removes a page deleted in Drive', async () => {
+    const p = await seeded();
+    drive.remove(p.id);
+    await sync();
+    expect(await pages()).toHaveLength(0);
+  });
+
+  it('keeps both versions when a page was edited here and in Drive', async () => {
+    const p = await seeded();
+    await repo.setPageBody(p.id, 'my offline edit\n');
+    drive.edit(p.id, '---\nid: ' + p.meta!.id + '\ntitle: First\n---\ntheir edit\n');
+    await sync();
+
+    const all = await pages();
+    expect(all).toHaveLength(2);
+    const original = all.find((x) => x.id === p.id)!;
+    const copy = all.find((x) => x.id !== p.id)!;
+    expect(await body(original.id)).toBe('their edit\n');
+    expect(copy.meta?.title).toBe('First (conflict 2026-12-03)');
+    expect(await body(copy.id)).toBe('my offline edit\n');
+    expect(engine.status.notices.join(' ')).toContain('First (conflict 2026-12-03)');
+    // the copy was saved to Drive too
+    expect(drive.child(p.parentId, 'First (conflict 2026-12-03).md')).toBeTruthy();
+  });
+
+  it('restores a page you edited that was deleted in Drive', async () => {
+    const p = await seeded();
+    await repo.setPageBody(p.id, 'still mine\n');
+    drive.remove(p.id);
+    await sync();
+    const all = await pages();
+    expect(all).toHaveLength(1);
+    expect(await body(all[0].id)).toBe('still mine\n');
+    expect(drive.child(p.parentId, 'First.md')).toBeTruthy();
+  });
+});
+
+describe('offline', () => {
+  it('keeps changes on the device and sends them when back online', async () => {
+    const p = await seeded();
+    drive.offline = true;
+    await repo.setPageBody(p.id, 'written on the train\n');
+    await engine.sync();
+    expect(engine.status.state).toBe('offline');
+    expect(engine.status.pending).toBeGreaterThan(0);
+    expect(await body(p.id)).toBe('written on the train\n');
+
+    drive.offline = false;
+    await sync();
+    expect(engine.status.state).toBe('idle');
+    expect(engine.status.pending).toBe(0);
+    expect(parsePage(drive.text(p.id)).body).toBe('written on the train\n');
+  });
+
+  it('works for a whole new notebook created offline', async () => {
+    drive.offline = true;
+    const nb = await repo.createNotebook('Trip');
+    const sec = await repo.createFolder(nb, 'Plan', 'section');
+    const pg = await repo.createPage(sec, 'Day 1');
+    await repo.setPageBody(pg, 'packing list\n');
+    await engine.sync();
+    expect(drive.child('root', 'Trip')).toBeUndefined();
+
+    drive.offline = false;
+    await sync();
+    const file = drive.child(drive.child(drive.child('root', 'Trip')!.id, 'Plan')!.id, 'Day 1.md')!;
+    expect(parsePage(drive.text(file.id)).body).toBe('packing list\n');
+  });
+
+  it('a mid-sync failure loses nothing', async () => {
+    const nb = await repo.createNotebook('A');
+    const sec = await repo.createFolder(nb, 'S', 'section');
+    const pg = await repo.createPage(sec, 'Page');
+    await repo.setPageBody(pg, 'text\n');
+    const real = drive.createTextFile.bind(drive);
+    let calls = 0;
+    drive.createTextFile = async (...a) => {
+      if (++calls === 3) throw new TypeError('Failed to fetch'); // dies partway through
+      return real(...a);
+    };
+    await engine.sync();
+    expect(engine.status.state).toBe('offline');
+    drive.createTextFile = real;
+    await sync();
+    expect(engine.status.pending).toBe(0);
+    const s = drive.child(drive.child('root', 'A')!.id, 'S')!;
+    expect(parsePage(drive.text(drive.child(s.id, 'Page.md')!.id)).body).toBe('text\n');
+    // no duplicates created by the retry
+    expect([...drive.files.values()].filter((f) => f.name === 'Page.md')).toHaveLength(1);
+  });
+});
+
+describe('ids that change when something first syncs', () => {
+  it('keeps text typed while the page is being created in Drive', async () => {
+    const nb = await repo.createNotebook('N');
+    const sec = await repo.createFolder(nb, 'S', 'section');
+    const pg = await repo.createPage(sec, 'Live');
+    await repo.setPageBody(pg, 'before\n');
+    const real = drive.createTextFile.bind(drive);
+    let typed = false;
+    drive.createTextFile = async (parent, name, content, mime) => {
+      if (name === 'Live.md' && !typed) {
+        typed = true;
+        await repo.setPageBody(pg, 'before and while uploading\n'); // user keeps typing mid-sync
+      }
+      return real(parent, name, content, mime);
+    };
+    await sync();
+    const s = drive.child(drive.child('root', 'N')!.id, 'S')!;
+    expect(parsePage(drive.text(drive.child(s.id, 'Live.md')!.id)).body).toBe('before and while uploading\n');
+    expect(engine.status.pending).toBe(0);
+  });
+
+  it('edits made with a stale local id still reach the page', async () => {
+    const nb = await repo.createNotebook('N');
+    const sec = await repo.createFolder(nb, 'S', 'section');
+    const pg = await repo.createPage(sec, 'Stale');
+    await sync(); // pg (a local id) is now a Drive id
+    expect(await db.nodes.get(pg)).toBeUndefined();
+    await repo.setPageBody(pg, 'typed using the old id\n');
+    await repo.setPageTitle(pg, 'Stale renamed');
+    await sync();
+    const s = drive.child(drive.child('root', 'N')!.id, 'S')!;
+    expect(parsePage(drive.text(drive.child(s.id, 'Stale renamed.md')!.id)).body).toBe('typed using the old id\n');
+  });
+
+  it('can still find a node through its old id', async () => {
+    const nb = await repo.createNotebook('N');
+    await sync();
+    const now = await db.currentId(nb);
+    expect(now).not.toBe(nb);
+    expect((await db.nodes.get(now))?.name).toBe('N');
+  });
+});

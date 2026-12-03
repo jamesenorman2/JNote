@@ -86,7 +86,7 @@ Drive is the master copy. Each device keeps a full offline copy.
     └── import-report/                     ← migration reconciliation logs
 ```
 
-**Page file format:** Markdown with a YAML block at the top for page details.
+**Page file format:** Markdown with a YAML block at the top for page details. The page title lives in the YAML `title`; the body does not repeat it as a heading.
 
 ```markdown
 ---
@@ -97,7 +97,6 @@ modified: 2026-12-03T10:22:00Z
 tags: [important, follow-up]
 layout: flow          # or: canvas
 ---
-# Kick-off meeting
 - [ ] Send minutes to client   <!-- OneNote "To Do" tag -->
 ![whiteboard](_attachments/kick-off-meeting/whiteboard.png)
 ```
@@ -169,7 +168,7 @@ layout: flow          # or: canvas
 | Phase | Scope | Done when |
 |---|---|---|
 | **0. Setup** | Repo skeleton, Google Cloud project and sign-in, `JNote` folder created, Vercel project | James can sign in, and the app lists the `JNote` folder |
-| **1. Core notebook** | Hierarchy UI, flow editor, Markdown read/write in Drive, offline store and sync, external-change detection | James can create and edit pages on PC and phone, offline too, and edits Claude makes in Drive show up |
+| **1. Core notebook** (shipped; images and attachments, drag-and-drop and move-between-sections moved to Phase 2/3) | Hierarchy UI, flow editor, Markdown read/write in Drive, offline store and sync, external-change detection | James can create and edit pages on PC and phone, offline too, and edits Claude makes in Drive show up |
 | **2. Import** | Windows exporter, converter, upload, reconciliation report | A trial notebook imports with 0 count mismatches |
 | **3. Must-haves** | Search including attachment text and OCR, tags summary, history, recycle bin, print and PDF | The full library is searchable offline on the phone |
 | **4. Full migration** | Run the import on everything, reconcile, spot-check, cut over | OneNote set to read-only |

@@ -14,10 +14,51 @@ export interface DriveFile {
   modifiedTime?: string;
   size?: string;
   webViewLink?: string;
+  /** Drive's monotonically increasing version; changes on any edit, including renames and moves. */
+  version?: string;
+  parents?: string[];
+  trashed?: boolean;
+}
+
+export interface DriveChange {
+  fileId: string;
+  removed: boolean;
+  file?: DriveFile;
+}
+
+export interface ChangesPage {
+  changes: DriveChange[];
+  /** Pass to the next call when there are more pages. */
+  nextPageToken?: string;
+  /** Present on the last page: store it and use it for the next poll. */
+  newStartPageToken?: string;
+}
+
+/** What the sync engine needs from Drive. DriveClient is the real implementation; tests use an in-memory fake. */
+export interface DriveApi {
+  listChildren(folderId: string): Promise<DriveFile[]>;
+  getFile(fileId: string): Promise<DriveFile>;
+  downloadText(fileId: string): Promise<string>;
+  createFolder(parentId: string, name: string): Promise<DriveFile>;
+  createTextFile(parentId: string, name: string, content: string, mimeType?: string): Promise<DriveFile>;
+  updateTextFile(fileId: string, content: string, mimeType?: string): Promise<DriveFile>;
+  rename(fileId: string, name: string): Promise<DriveFile>;
+  move(fileId: string, fromParentId: string, toParentId: string): Promise<DriveFile>;
+  trash(fileId: string): Promise<void>;
+  getStartPageToken(): Promise<string>;
+  listChanges(pageToken: string): Promise<ChangesPage>;
 }
 
 export type TokenProvider = () => Promise<string>;
 export type Fetch = typeof fetch;
+
+/** Thrown when we cannot get a valid Google access token (user must sign in again). */
+export class AuthError extends Error {
+  constructor(message = 'Please sign in again') {
+    super(message);
+    this.name = 'AuthError';
+  }
+}
 
 export class DriveError extends Error {
   constructor(
@@ -34,9 +75,9 @@ export function quote(value: string): string {
   return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 }
 
-const FILE_FIELDS = 'id,name,mimeType,modifiedTime,size,webViewLink';
+const FILE_FIELDS = 'id,name,mimeType,modifiedTime,size,webViewLink,version,parents,trashed';
 
-export class DriveClient {
+export class DriveClient implements DriveApi {
   constructor(
     private readonly getToken: TokenProvider,
     private readonly fetchImpl: Fetch = (...args) => fetch(...args),
@@ -59,6 +100,13 @@ export class DriveClient {
       throw new DriveError(`Drive API ${res.status}: ${detail}`, res.status);
     }
     return (await res.json()) as T;
+  }
+
+  private async requestText(url: string): Promise<string> {
+    const token = await this.getToken();
+    const res = await this.fetchImpl(url, { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) throw new DriveError(`Drive API ${res.status}: ${res.statusText}`, res.status);
+    return res.text();
   }
 
   /** Current Google account, as Drive sees it. */
@@ -141,5 +189,67 @@ export class DriveClient {
       headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
       body,
     });
+  }
+
+  getFile(fileId: string): Promise<DriveFile> {
+    return this.request<DriveFile>(`${API}/files/${encodeURIComponent(fileId)}?fields=${FILE_FIELDS}`);
+  }
+
+  downloadText(fileId: string): Promise<string> {
+    return this.requestText(`${API}/files/${encodeURIComponent(fileId)}?alt=media`);
+  }
+
+  /** Replace a file's content (and optionally nothing else). */
+  updateTextFile(fileId: string, content: string, mimeType = 'text/markdown'): Promise<DriveFile> {
+    return this.request<DriveFile>(
+      `${UPLOAD_API}/files/${encodeURIComponent(fileId)}?uploadType=media&fields=${FILE_FIELDS}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': `${mimeType}; charset=UTF-8` },
+        body: content,
+      },
+    );
+  }
+
+  private patchMetadata(fileId: string, body: object, extraQuery = ''): Promise<DriveFile> {
+    return this.request<DriveFile>(
+      `${API}/files/${encodeURIComponent(fileId)}?fields=${FILE_FIELDS}${extraQuery}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+    );
+  }
+
+  rename(fileId: string, name: string): Promise<DriveFile> {
+    return this.patchMetadata(fileId, { name });
+  }
+
+  move(fileId: string, fromParentId: string, toParentId: string): Promise<DriveFile> {
+    const q = `&addParents=${encodeURIComponent(toParentId)}&removeParents=${encodeURIComponent(fromParentId)}`;
+    return this.patchMetadata(fileId, {}, q);
+  }
+
+  /** Move to Drive's bin (recoverable). Never permanently deletes. */
+  async trash(fileId: string): Promise<void> {
+    await this.patchMetadata(fileId, { trashed: true });
+  }
+
+  async getStartPageToken(): Promise<string> {
+    const r = await this.request<{ startPageToken: string }>(`${API}/changes/startPageToken`);
+    return r.startPageToken;
+  }
+
+  listChanges(pageToken: string): Promise<ChangesPage> {
+    const params = new URLSearchParams({
+      pageToken,
+      pageSize: '1000',
+      includeRemoved: 'true',
+      restrictToMyDrive: 'true',
+      spaces: 'drive',
+      fields: `nextPageToken,newStartPageToken,changes(fileId,removed,file(${FILE_FIELDS}))`,
+    });
+    return this.request<ChangesPage>(`${API}/changes?${params}`);
   }
 }

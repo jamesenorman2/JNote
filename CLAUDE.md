@@ -10,5 +10,14 @@
   `main` is the Vercel production branch (https://jnote-omega.vercel.app).
 - Never push to `main` with failing tests or build.
 
+## Architecture notes
+- Drive is the master copy; the browser keeps a full copy in IndexedDB (`src/store/db.ts`) and works offline.
+- Local edits set `dirty` on a node; `SyncEngine.sync()` = pull (changes feed) then push, serialised on one queue.
+- New items get a temporary `local-…` id; after the first push it is swapped for the Drive id (`JNoteDB.replaceId`).
+  UI code must therefore resolve ids through `db.currentId()` (Repo does) and key React on the page's permanent
+  `meta.id`, never on the node id.
+- A page edited both locally and in Drive keeps Drive's version and saves ours as "<title> (conflict YYYY-MM-DD)".
+- Sync tests use `FakeDrive`; the real Drive client (`src/drive/client.ts`) is only exercised by hand.
+
 ## Commands
 - `npm run dev` / `npm test` / `npm run build`

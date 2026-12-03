@@ -1,0 +1,54 @@
+import { AuthError, DriveClient } from '../drive/client';
+import { GoogleAuth } from './google';
+import { JNoteDB } from '../store/db';
+import { Repo } from '../store/repo';
+import { SyncEngine } from '../sync/engine';
+
+const SAVED = 'jnote.rootId';
+
+export const savedRootId = (): string | null => localStorage.getItem(SAVED);
+
+export interface Session {
+  auth: GoogleAuth;
+  drive: DriveClient;
+}
+
+/** Drive client whose token problems are reported in a way the sync engine understands (offline vs. sign in). */
+export function createSession(clientId: string): Session {
+  const auth = new GoogleAuth(clientId);
+  const drive = new DriveClient(async () => {
+    if (!navigator.onLine) throw new TypeError('offline');
+    try {
+      return await auth.getToken();
+    } catch (e) {
+      throw new AuthError((e as Error).message);
+    }
+  });
+  return { auth, drive };
+}
+
+export interface Workspace {
+  db: JNoteDB;
+  engine: SyncEngine;
+  repo: Repo;
+  rootId: string;
+}
+
+export function openWorkspace(session: Session, rootId: string): Workspace {
+  localStorage.setItem(SAVED, rootId);
+  const db = new JNoteDB(`jnote-${rootId}`);
+  const engine = new SyncEngine(db, session.drive, rootId);
+  const repo = new Repo(db, rootId, () => engine.schedulePush());
+  engine.start();
+  // Ask the browser not to evict our offline copy under storage pressure (important on phones).
+  void navigator.storage?.persist?.();
+  return { db, engine, repo, rootId };
+}
+
+export async function closeWorkspace(ws: Workspace, session: Session): Promise<void> {
+  ws.engine.stop();
+  session.auth.signOut();
+  ws.db.close();
+  await JNoteDB.delete(ws.db.name);
+  localStorage.removeItem(SAVED);
+}
