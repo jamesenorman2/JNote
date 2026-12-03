@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import type { Editor } from '@tiptap/react';
 import type { Workspace } from '../auth/session';
 import { editorExtensions } from './extensions';
 import { Toolbar } from './Toolbar';
@@ -23,13 +24,56 @@ export function PageEditor({ ws, pageId }: { ws: Workspace; pageId: string }) {
   // The key uses the page's permanent id (not the node id, which changes once when the page first syncs),
   // so the editor is not rebuilt, and your cursor is not lost, when that happens.
   const stableId = node.meta?.id ?? node.id;
-  return <EditorInner key={`${stableId}:${bodyRec.rev}`} ws={ws} pageId={node.id} title={node.meta?.title ?? node.name} initialBody={bodyRec.body} />;
+  return <EditorInner key={`${stableId}:${bodyRec.rev}`} ws={ws} pageId={node.id} sectionId={node.parentId} title={node.meta?.title ?? node.name} initialBody={bodyRec.body} />;
 }
 
-function EditorInner({ ws, pageId, title: initialTitle, initialBody }: { ws: Workspace; pageId: string; title: string; initialBody: string }) {
+function EditorInner({ ws, pageId, sectionId, title: initialTitle, initialBody }: { ws: Workspace; pageId: string; sectionId: string; title: string; initialBody: string }) {
   const [title, setTitle] = useState(initialTitle);
   const idRef = useRef(pageId);
   idRef.current = pageId; // follows the node id if sync swaps it; repo methods also resolve stale ids
+  const sectionRef = useRef(sectionId);
+  sectionRef.current = sectionId;
+  const editorRef = useRef<Editor | null>(null);
+  const objectUrls = useRef<string[]>([]);
+
+  /** Show an attached picture: from this device if we have it, else fetched from Drive. */
+  const resolveAttachment = async (path: string) => {
+    const blob = await ws.attachments.get(path, sectionRef.current);
+    if (!blob) return undefined;
+    const url = URL.createObjectURL(blob);
+    objectUrls.current.push(url);
+    return url;
+  };
+
+  const openAttachment = async (href: string) => {
+    const blob = await ws.attachments.get(href, sectionRef.current);
+    if (!blob) return alert("This file isn't on this device yet. Connect to the internet and try again.");
+    const url = URL.createObjectURL(blob);
+    objectUrls.current.push(url);
+    if (/^(image|audio|video|text)\/|pdf$/.test(blob.type)) window.open(url, '_blank');
+    else {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = decodeURIComponent(href.split('/').pop() ?? 'file');
+      a.click();
+    }
+  };
+
+  const insertFiles = async (files: File[]) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    for (const f of files) {
+      const path = await ws.attachments.add(idRef.current, f, f.name || 'pasted-image.png');
+      const name = decodeURIComponent(path.split('/').pop()!);
+      if (f.type.startsWith('image/')) editor.chain().focus().setImage({ src: path, alt: name }).run();
+      else
+        editor
+          .chain()
+          .focus()
+          .insertContent([{ type: 'text', text: f.name || name, marks: [{ type: 'link', attrs: { href: path } }] }, { type: 'text', text: ' ' }])
+          .run();
+    }
+  };
   const pendingBody = useRef<string | null>(null);
   const pendingTitle = useRef<string | null>(null);
   const bodyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -44,16 +88,46 @@ function EditorInner({ ws, pageId, title: initialTitle, initialBody }: { ws: Wor
   };
 
   const editor = useEditor({
-    extensions: editorExtensions(),
+    extensions: editorExtensions(resolveAttachment),
     content: initialBody,
     contentType: 'markdown',
-    editorProps: { attributes: { class: 'prose', 'aria-label': 'Page content' } },
+    editorProps: {
+      attributes: { class: 'prose', 'aria-label': 'Page content' },
+      handlePaste: (_view, ev) => {
+        const files = [...(ev.clipboardData?.files ?? [])];
+        if (!files.length) return false;
+        void insertFiles(files);
+        return true;
+      },
+      handleDrop: (_view, ev) => {
+        const files = [...(ev.dataTransfer?.files ?? [])];
+        if (!files.length) return false;
+        ev.preventDefault();
+        void insertFiles(files);
+        return true;
+      },
+      handleClick: (_view, _pos, ev) => {
+        const href = (ev.target as HTMLElement).closest?.('a')?.getAttribute('href');
+        if (!href?.startsWith('_attachments/')) return false;
+        ev.preventDefault();
+        void openAttachment(href);
+        return true;
+      },
+    },
     onUpdate: ({ editor }) => {
       pendingBody.current = editor.getMarkdown();
       clearTimeout(bodyTimer.current);
       bodyTimer.current = setTimeout(flush, 600);
     },
   });
+
+  editorRef.current = editor;
+
+  // Download this page's attachments in the background so they open offline too.
+  useEffect(() => {
+    void ws.attachments.prefetchFor(initialBody, sectionRef.current).catch(() => {});
+    return () => objectUrls.current.forEach((u) => URL.revokeObjectURL(u));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Never lose typing: save when the tab is hidden or closed, and when switching pages.
   useEffect(() => {
@@ -82,7 +156,7 @@ function EditorInner({ ws, pageId, title: initialTitle, initialBody }: { ws: Wor
         }}
         onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), editor?.commands.focus('start'))}
       />
-      {editor && <Toolbar editor={editor} />}
+      {editor && <Toolbar editor={editor} onFiles={insertFiles} />}
       <EditorContent editor={editor} className="editor-content" />
     </div>
   );

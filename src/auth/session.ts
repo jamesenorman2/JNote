@@ -2,6 +2,7 @@ import { AuthError, DriveClient } from '../drive/client';
 import { GoogleAuth } from './google';
 import { JNoteDB } from '../store/db';
 import { Repo } from '../store/repo';
+import { Attachments } from '../store/attachments';
 import { SyncEngine } from '../sync/engine';
 
 const SAVED = 'jnote.rootId';
@@ -31,6 +32,7 @@ export interface Workspace {
   db: JNoteDB;
   engine: SyncEngine;
   repo: Repo;
+  attachments: Attachments;
   rootId: string;
 }
 
@@ -39,10 +41,11 @@ export function openWorkspace(session: Session, rootId: string): Workspace {
   const db = new JNoteDB(`jnote-${rootId}`);
   const engine = new SyncEngine(db, session.drive, rootId);
   const repo = new Repo(db, rootId, () => engine.schedulePush());
+  const attachments = new Attachments(db, session.drive, () => engine.schedulePush());
   engine.start();
   // Ask the browser not to evict our offline copy under storage pressure (important on phones).
   void navigator.storage?.persist?.();
-  return { db, engine, repo, rootId };
+  return { db, engine, repo, attachments, rootId };
 }
 
 export async function closeWorkspace(ws: Workspace, session: Session): Promise<void> {

@@ -7,6 +7,7 @@ import {
   type DriveFile,
 } from '../drive/client';
 import { isLocalId, localId, ulid } from '../lib/id';
+import { ATTACHMENTS_DIR } from '../model/attachments';
 import { fileNameFromTitle, isPageFile, parsePage, serializePage, stripExt, uniqueName } from '../model/page';
 import { parseSidecar, serializeSidecar, sidecarFileName, SIDECAR_NAMES } from '../model/sidecar';
 import type { JNoteDB, NodeRec } from '../store/db';
@@ -74,7 +75,8 @@ export class SyncEngine {
   }
   async refreshPending(): Promise<void> {
     const nodes = await this.db.nodes.toArray();
-    this.set({ pending: nodes.filter((n) => n.dirty || n.sidecarDirty).length });
+    const blobs = await this.db.blobs.where('dirty').equals(1).count();
+    this.set({ pending: nodes.filter((n) => n.dirty || n.sidecarDirty).length + blobs });
   }
 
   // ---- lifecycle ------------------------------------------------------------------------
@@ -175,6 +177,7 @@ export class SyncEngine {
       await pool(level, 4, async (folderId) => {
         for (const f of await this.drive.listChildren(folderId)) {
           if (f.mimeType === FOLDER_MIME) {
+            if (f.name === ATTACHMENTS_DIR) continue; // attachment files are fetched on demand, not shown as a section
             seen.add(f.id);
             await this.upsertFolder(f);
             nextLevel.push(f.id);
@@ -227,6 +230,7 @@ export class SyncEngine {
       return false;
     }
     if (f.mimeType === FOLDER_MIME) {
+      if (f.name === ATTACHMENTS_DIR) return true;
       const isNew = !(await this.db.nodes.get(f.id));
       await this.upsertFolder(f);
       if (isNew) newFolders.push(f.id);
@@ -380,6 +384,7 @@ export class SyncEngine {
     await this.pushSidecars();
     await this.pushPageUpdates();
     await this.pushPageCreates();
+    await this.pushBlobs();
     await this.pushTrash();
   }
 
@@ -455,7 +460,7 @@ export class SyncEngine {
     const todo = await this.db.nodes
       .filter((n) => n.kind === 'page' && n.dirty === 'create' && !isLocalId(n.parentId))
       .toArray();
-    for (const n of todo) {
+    await pool(todo, 4, async (n) => {
       const body = (await this.db.bodies.get(n.id))?.body ?? '';
       const f = await this.drive.createTextFile(n.parentId, `${n.name}.md`, serializePage(n.meta ?? {}, body));
       await this.db.replaceId(n.id, f.id, { dirty: undefined, remoteVersion: f.version, remoteName: n.name });
@@ -465,7 +470,41 @@ export class SyncEngine {
       if (cur && (cur.meta?.modified !== n.meta?.modified || cur.name !== n.name || curBody !== body)) {
         await this.db.nodes.put({ ...cur, dirty: 'update' });
       }
+    });
+  }
+
+  /** Upload attachment files: <section>/_attachments/<page id>/<file>. */
+  private async pushBlobs(): Promise<void> {
+    const dirty = await this.db.blobs.where('dirty').equals(1).toArray();
+    if (!dirty.length) return;
+    const pageById = new Map<string, NodeRec>();
+    for (const n of await this.db.nodes.where('kind').equals('page').toArray()) if (n.meta?.id) pageById.set(n.meta.id, n);
+
+    const byPage = new Map<string, typeof dirty>();
+    for (const b of dirty) byPage.set(b.pageId, [...(byPage.get(b.pageId) ?? []), b]);
+
+    // Make each section's _attachments folder first (one at a time, so two pages never create it twice).
+    const attachmentsDir = new Map<string, string>();
+    for (const pageId of byPage.keys()) {
+      const page = pageById.get(pageId);
+      if (!page || page.dirty === 'trash' || isLocalId(page.parentId) || attachmentsDir.has(page.parentId)) continue;
+      const dir = (await this.drive.findFolder(page.parentId, ATTACHMENTS_DIR)) ?? (await this.drive.createFolder(page.parentId, ATTACHMENTS_DIR));
+      attachmentsDir.set(page.parentId, dir.id);
     }
+
+    await pool([...byPage.entries()], 4, async ([pageId, blobs]) => {
+      const page = pageById.get(pageId);
+      const parent = page && attachmentsDir.get(page.parentId);
+      if (!page || !parent) return; // page gone or not in Drive yet: try again next sync
+      const pageDir = (await this.drive.findFolder(parent, pageId)) ?? (await this.drive.createFolder(parent, pageId));
+      for (const b of blobs) {
+        const f = await this.drive.createBinaryFile(pageDir.id, b.name, b.blob, b.mime);
+        await this.db.blobs.where('id').equals(b.id).modify((rec) => {
+          rec.driveId = f.id;
+          delete rec.dirty;
+        });
+      }
+    });
   }
 
   private async pushTrash(): Promise<void> {

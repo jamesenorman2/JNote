@@ -35,10 +35,25 @@ export interface BodyRec {
   rev: number;
 }
 
+/** A file attached to a page (image, PDF, …), kept on this device and mirrored to Drive. */
+export interface BlobRec {
+  /** `${pageMetaId}/${fileName}` */
+  id: string;
+  /** The page's permanent id (front matter `id`). */
+  pageId: string;
+  name: string;
+  mime: string;
+  blob: Blob;
+  driveId?: string;
+  /** 1 while the file still has to be uploaded (indexed; left undefined once uploaded). */
+  dirty?: 1;
+}
+
 export class JNoteDB extends Dexie {
   nodes!: Table<NodeRec, string>;
   bodies!: Table<BodyRec, string>;
   kv!: Table<{ key: string; value: unknown }, string>;
+  blobs!: Table<BlobRec, string>;
 
   constructor(name: string) {
     super(name);
@@ -46,6 +61,12 @@ export class JNoteDB extends Dexie {
       nodes: 'id, parentId, kind, dirty',
       bodies: 'id',
       kv: 'key',
+    });
+    this.version(2).stores({
+      nodes: 'id, parentId, kind, dirty',
+      bodies: 'id',
+      kv: 'key',
+      blobs: 'id, pageId, dirty',
     });
   }
 

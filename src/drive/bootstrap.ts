@@ -27,7 +27,8 @@ You may read and edit these files. Please follow these rules so the app stays co
 
 ## Layout
 - Each top-level folder is a **notebook**. Folders inside it are **section groups** or **sections**.
-- A section folder contains one \`.md\` file per **page**, plus an \`_attachments/\` folder.
+- A section folder contains one \`.md\` file per **page**, plus an \`_attachments/<page id>/\` folder for that page's images and files.
+  In a page, refer to them with a relative path, e.g. \`![alt](_attachments/<page id>/photo.png)\` or \`[plan.pdf](_attachments/<page id>/plan.pdf)\`.
 - \`_notebook.json\`, \`_group.json\` and \`_section.json\` hold colours and ordering. Don't edit these unless asked.
 - \`Inbox/\` receives captured email and web clips. \`Daily/YYYY/MM/YYYY-MM-DD.md\` are daily notes.
 - \`.jnote/\` is app data (recycle bin, caches, import logs). Don't edit it.

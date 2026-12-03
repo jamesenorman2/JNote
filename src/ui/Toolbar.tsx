@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useEditorState, type Editor } from '@tiptap/react';
 
 interface Btn {
@@ -40,7 +41,9 @@ const TABLE_BUTTONS: Btn[] = [
   { label: '✕ table', title: 'Delete table', run: (e) => e.chain().focus().deleteTable().run() },
 ];
 
-export function Toolbar({ editor }: { editor: Editor }) {
+export function Toolbar({ editor, onFiles }: { editor: Editor; onFiles: (files: File[]) => void }) {
+  const imageInput = useRef<HTMLInputElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   // Re-render when the cursor moves so active buttons highlight correctly.
   const state = useEditorState({
     editor,
@@ -61,6 +64,10 @@ export function Toolbar({ editor }: { editor: Editor }) {
           {b.label}
         </button>
       ))}
+      <button title="Insert picture" onMouseDown={(ev) => ev.preventDefault()} onClick={() => imageInput.current?.click()}>Image</button>
+      <button title="Attach a file" onMouseDown={(ev) => ev.preventDefault()} onClick={() => fileInput.current?.click()}>File</button>
+      <input ref={imageInput} type="file" accept="image/*" multiple hidden onChange={(e) => { onFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
+      <input ref={fileInput} type="file" multiple hidden onChange={(e) => { onFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
       {state.inTable && (
         <>
           <span className="sep" />

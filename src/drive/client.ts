@@ -37,8 +37,12 @@ export interface ChangesPage {
 /** What the sync engine needs from Drive. DriveClient is the real implementation; tests use an in-memory fake. */
 export interface DriveApi {
   listChildren(folderId: string): Promise<DriveFile[]>;
+  findFolder(parentId: string, name: string): Promise<DriveFile | null>;
+  findFile(parentId: string, name: string): Promise<DriveFile | null>;
   getFile(fileId: string): Promise<DriveFile>;
   downloadText(fileId: string): Promise<string>;
+  downloadBlob(fileId: string): Promise<Blob>;
+  createBinaryFile(parentId: string, name: string, data: Blob, mimeType: string): Promise<DriveFile>;
   createFolder(parentId: string, name: string): Promise<DriveFile>;
   createTextFile(parentId: string, name: string, content: string, mimeType?: string): Promise<DriveFile>;
   updateTextFile(fileId: string, content: string, mimeType?: string): Promise<DriveFile>;
@@ -197,6 +201,27 @@ export class DriveClient implements DriveApi {
 
   downloadText(fileId: string): Promise<string> {
     return this.requestText(`${API}/files/${encodeURIComponent(fileId)}?alt=media`);
+  }
+
+  async downloadBlob(fileId: string): Promise<Blob> {
+    const token = await this.getToken();
+    const res = await this.fetchImpl(`${API}/files/${encodeURIComponent(fileId)}?alt=media`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) throw new DriveError(`Drive API ${res.status}: ${res.statusText}`, res.status);
+    return res.blob();
+  }
+
+  /** Upload a binary file (image, PDF, …) using a multipart request. */
+  createBinaryFile(parentId: string, name: string, data: Blob, mimeType: string): Promise<DriveFile> {
+    const boundary = `jnote-${Math.random().toString(36).slice(2)}`;
+    const head = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: [parentId], mimeType })}\r\n--${boundary}\r\nContent-Type: ${mimeType}\r\n\r\n`;
+    const body = new Blob([head, data, `\r\n--${boundary}--`]);
+    return this.request<DriveFile>(`${UPLOAD_API}/files?uploadType=multipart&fields=${FILE_FIELDS}`, {
+      method: 'POST',
+      headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+      body,
+    });
   }
 
   /** Replace a file's content (and optionally nothing else). */

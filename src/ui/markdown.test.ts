@@ -46,3 +46,33 @@ describe('editor Markdown round-trip', () => {
     for (const w of ['Before', 'More', 'hidden words', 'After']) expect(out).toContain(w);
   });
 });
+
+describe('attachments in Markdown', () => {
+  it('keeps an image that lives in _attachments', () => {
+    const md = '![whiteboard](_attachments/01JE5K0000000000000000000A/whiteboard.png)';
+    expect(roundTrip(md)).toBe(md);
+  });
+  it('keeps a link to an attached file', () => {
+    const md = 'See [plan.pdf](_attachments/01JE5K0000000000000000000A/plan.pdf) for details.';
+    expect(roundTrip(md)).toBe(md);
+  });
+  it('keeps an image with text around it', () => {
+    const out = roundTrip('Before\n\n![a](_attachments/P/a.png)\n\nAfter');
+    expect(out).toContain('![a](_attachments/P/a.png)');
+    expect(out).toContain('Before');
+    expect(out).toContain('After');
+  });
+});
+
+describe('table cell line breaks', () => {
+  it('does not lose the words of a cell that had a line break', () => {
+    const out = roundTrip('| A | B |\n| --- | --- |\n| one<br>two | x |');
+    expect(out).toContain('one');
+    expect(out).toContain('two');
+    expect(out).toContain('x');
+  });
+  it('is stable on a second pass', () => {
+    const once = roundTrip('| A | B |\n| --- | --- |\n| one<br>two | x |');
+    expect(roundTrip(once)).toBe(once);
+  });
+});

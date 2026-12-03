@@ -6,6 +6,7 @@ interface FFile {
   mimeType: string;
   parents: string[];
   content: string;
+  blob?: Blob;
   version: number;
   trashed: boolean;
 }
@@ -73,6 +74,28 @@ export class FakeDrive implements DriveApi {
   async listChildren(folderId: string): Promise<DriveFile[]> {
     this.net('listChildren');
     return [...this.files.values()].filter((f) => f.parents.includes(folderId) && !f.trashed).map((f) => this.view(f));
+  }
+  async findFolder(parentId: string, name: string): Promise<DriveFile | null> {
+    this.net('findFolder');
+    const f = [...this.files.values()].find((x) => x.parents.includes(parentId) && x.name === name && x.mimeType === FOLDER_MIME && !x.trashed);
+    return f ? this.view(f) : null;
+  }
+  async findFile(parentId: string, name: string): Promise<DriveFile | null> {
+    this.net('findFile');
+    const f = [...this.files.values()].find((x) => x.parents.includes(parentId) && x.name === name && !x.trashed);
+    return f ? this.view(f) : null;
+  }
+  async downloadBlob(id: string): Promise<Blob> {
+    this.net('downloadBlob');
+    const f = this.get(id);
+    return f.blob ?? new Blob([f.content]);
+  }
+  async createBinaryFile(parentId: string, name: string, data: Blob, mimeType: string): Promise<DriveFile> {
+    this.net('createBinaryFile');
+    const f = this.get(this.addFile(parentId, name, ''));
+    f.blob = data;
+    f.mimeType = mimeType;
+    return this.view(f);
   }
   async getFile(id: string): Promise<DriveFile> {
     this.net('getFile');

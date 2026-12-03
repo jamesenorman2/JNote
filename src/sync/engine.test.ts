@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeDrive } from '../test/fakeDrive';
 import { JNoteDB, type NodeRec } from '../store/db';
 import { Repo } from '../store/repo';
+import { Attachments } from '../store/attachments';
 import { SyncEngine } from './engine';
 import { isLocalId } from '../lib/id';
 import { parsePage } from '../model/page';
@@ -309,5 +310,90 @@ describe('ids that change when something first syncs', () => {
     const now = await db.currentId(nb);
     expect(now).not.toBe(nb);
     expect((await db.nodes.get(now))?.name).toBe('N');
+  });
+});
+
+describe('attachments', () => {
+  const png = () => new Blob(['fake-png-bytes'], { type: 'image/png' });
+
+  it('uploads attached files next to the page and keeps the folder out of the section list', async () => {
+    const att = new Attachments(db, drive);
+    const nb = await repo.createNotebook('N');
+    const sec = await repo.createFolder(nb, 'S', 'section');
+    const pg = await repo.createPage(sec, 'With picture');
+    const path = await att.add(pg, png(), 'My Photo (1).png');
+    await repo.setPageBody(pg, `![photo](${path})\n`);
+    await sync();
+
+    const page = await pageByTitle('With picture');
+    const section = drive.child(drive.child('root', 'N')!.id, 'S')!;
+    const attDir = drive.child(section.id, '_attachments')!;
+    const pageDir = drive.child(attDir.id, page.meta!.id!)!;
+    const file = drive.child(pageDir.id, 'My-Photo-1.png')!;
+    expect(file).toBeTruthy();
+    expect(path).toBe(`_attachments/${page.meta!.id}/My-Photo-1.png`);
+    expect(await (await drive.downloadBlob(file.id)).text()).toBe('fake-png-bytes');
+    expect(engine.status.pending).toBe(0);
+    const folders = (await db.nodes.toArray()).filter((x) => x.kind === 'folder').map((f) => f.name);
+    expect(folders).not.toContain('_attachments');
+  });
+
+  it('a second device downloads an attachment on demand and then has it offline', async () => {
+    const att = new Attachments(db, drive);
+    const nb = await repo.createNotebook('N');
+    const sec = await repo.createFolder(nb, 'S', 'section');
+    const pg = await repo.createPage(sec, 'Shared');
+    const path = await att.add(pg, png(), 'diagram.png');
+    await sync();
+
+    const db2 = new JNoteDB(`test-${++n}-device2`);
+    const engine2 = new SyncEngine(db2, drive, 'root');
+    await engine2.sync();
+    await engine2.hydrate();
+    const page = (await db2.nodes.toArray()).find((x) => x.kind === 'page')!;
+    const att2 = new Attachments(db2, drive);
+    expect(await db2.blobs.count()).toBe(0);
+
+    const blob = await att2.get(path, page.parentId);
+    expect(await blob!.text()).toBe('fake-png-bytes');
+    drive.offline = true;
+    expect(await (await att2.get(path, page.parentId))!.text()).toBe('fake-png-bytes'); // now served from the device
+  });
+
+  it('returns nothing, instead of failing, when offline and not downloaded yet', async () => {
+    const att = new Attachments(db, drive);
+    drive.offline = true;
+    expect(await att.get('_attachments/UNKNOWN/x.png', 'whatever')).toBeUndefined();
+  });
+
+  it('uploads many pages\' attachments in parallel without duplicating folders', async () => {
+    const att = new Attachments(db, drive);
+    const nb = await repo.createNotebook('Big');
+    const sec = await repo.createFolder(nb, 'S', 'section');
+    for (let i = 0; i < 12; i++) {
+      const pg = await repo.createPage(sec, `Page ${i}`);
+      await att.add(pg, png(), 'a.png');
+      await att.add(pg, png(), 'b.png');
+    }
+    await sync();
+    const s = drive.child(drive.child('root', 'Big')!.id, 'S')!;
+    expect([...drive.files.values()].filter((f) => f.name === '_attachments' && f.parents.includes(s.id))).toHaveLength(1);
+    expect([...drive.files.values()].filter((f) => f.name === 'a.png')).toHaveLength(12);
+    expect(await db.blobs.where('dirty').equals(1).count()).toBe(0);
+  });
+
+  it('keeps an attachment waiting until its page exists in Drive, then uploads it', async () => {
+    const att = new Attachments(db, drive);
+    const nb = await repo.createNotebook('N');
+    const sec = await repo.createFolder(nb, 'S', 'section');
+    const pg = await repo.createPage(sec, 'P');
+    await att.add(pg, png(), 'late.png');
+    drive.offline = true;
+    await engine.sync();
+    expect(await db.blobs.where('dirty').equals(1).count()).toBe(1);
+    drive.offline = false;
+    await sync();
+    expect(await db.blobs.where('dirty').equals(1).count()).toBe(0);
+    expect([...drive.files.values()].some((f) => f.name === 'late.png')).toBe(true);
   });
 });
