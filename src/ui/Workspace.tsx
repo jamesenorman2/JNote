@@ -5,6 +5,7 @@ import { resolveNav, type Nav } from '../model/nav';
 import { indexNodes } from '../model/tree';
 import type { SyncStatus } from '../sync/engine';
 import { PageEditor } from './PageEditor';
+import { ImportView } from './ImportView';
 
 const NAV_KEY = 'jnote.nav';
 
@@ -50,6 +51,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   const status = useSyncStatus(ws);
   const nodes = useLiveQuery(() => ws.db.nodes.toArray(), [ws]);
   const [nav, setNav] = useState<Nav>(loadNav);
+  const [importing, setImporting] = useState(false);
   const [mobilePane, setMobilePane] = useState<'pages' | 'editor'>('pages');
 
   const aliases = useLiveQuery(() => ws.db.aliases(), [ws]);
@@ -119,8 +121,15 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         )}
         <span className="grow" />
         <SyncBadge status={status} onSignIn={() => session.auth.signIn().then(() => ws.engine.sync()).catch(() => {})} />
+        <button className="ghost" onClick={() => setImporting(true)}>Import</button>
         <button className="ghost" onClick={onSignOut}>Sign out</button>
       </header>
+
+      {importing && (
+        <div className="overlay">
+          <ImportView ws={ws} session={session} onClose={() => setImporting(false)} />
+        </div>
+      )}
 
       {status.notices.length > 0 && (
         <div className="notices" role="status">

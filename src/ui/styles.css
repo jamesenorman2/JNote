@@ -119,3 +119,11 @@ input[type='checkbox'] { accent-color: var(--fg); }
   .title { font-size: 1.35rem; }
 }
 .ProseMirror-gapcursor:after { border-top-color: var(--fg) !important; }
+
+.overlay { position: fixed; inset: 0; z-index: 50; background: var(--bg); color: var(--fg); overflow: auto; }
+.import { max-width: 640px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+.import-head { display: flex; justify-content: space-between; align-items: center; }
+.import .filebtn { display: inline-block; border: 2px solid var(--fg); border-radius: 8px; padding: .5rem .9rem; cursor: pointer; margin: .5rem 0 1rem; }
+.import ul.plain { list-style: none; padding: 0; }
+.import progress { width: 100%; accent-color: var(--fg); }
+.import .report { white-space: pre-wrap; border: 1px solid var(--fg); border-radius: 8px; padding: .75rem; font-size: .85rem; }

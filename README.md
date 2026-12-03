@@ -32,3 +32,6 @@ npm run build
 - `src/ui/`: React UI (`Workspace`, `PageEditor`, `Toolbar`)
 - `src/test/fakeDrive.ts`: in-memory Drive used by the sync tests
 - `docs/`: brief and setup guides
+
+## Importing from OneNote
+See `docs/IMPORT-ONENOTE.md`.

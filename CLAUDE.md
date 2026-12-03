@@ -19,5 +19,12 @@
 - A page edited both locally and in Drive keeps Drive's version and saves ours as "<title> (conflict YYYY-MM-DD)".
 - Sync tests use `FakeDrive`; the real Drive client (`src/drive/client.ts`) is only exercised by hand.
 
+## Attachments and OneNote import
+- Attachments live at `<section>/_attachments/<page meta id>/<file>`, are cached in the IndexedDB `blobs` table and uploaded by `SyncEngine.pushBlobs()`.
+- OneNote import: `tools/onenote-export/Export-OneNote.ps1` (Windows, COM) writes a dump folder; `src/import/onenote/` converts it
+  (`hierarchy.ts`, `inline.ts`, `page.ts`, `apply.ts`) into local DB records that sync normally; UI in `src/ui/ImportView.tsx`.
+  Imported pages carry `onenote_id` (re-runs skip them). The XML handling is written from OneNote's documented schema and is
+  not yet validated on real data. See `docs/IMPORT-ONENOTE.md`.
+
 ## Commands
 - `npm run dev` / `npm test` / `npm run build`
