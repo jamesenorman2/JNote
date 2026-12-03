@@ -210,3 +210,6 @@ Phase 4 (full migration) deliberately comes **before** the canvas and AI phases.
 - Deleted items go to `.jnote/trash`; "Remove" there sends the item to Drive's own bin (30 days). Items never synced are simply deleted.
 - Page history relies on Drive's revisions, which Drive prunes after about 30 days unless a version is kept forever.
 - PDF export is the browser's print dialog ("Save as PDF").
+
+## Phase 4 notes (as built)
+Tooling for the migration is built (backup switch, rate-limit retry, reconciliation check, spot-check screen, `docs/MIGRATION.md`). The migration itself still has to be run by James on the real library: export on the Windows PC, import, check, spot-check, cut over. The converter has only been exercised on test data, so the trial notebook comes first.

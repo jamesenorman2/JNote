@@ -30,6 +30,9 @@ until the sync badge shows everything is up to date.
 Re-running is safe: pages already imported (matched by `onenote_id` in their header) are skipped.
 
 ## 3. Check the result
+For the full migration use **Check now** in the same screen and follow `docs/MIGRATION.md`.
+
+
 The report (shown at the end, downloadable, and copied to `.jnote/import-report/` in Drive) lists:
 - pages expected vs imported vs missing from the export vs failed,
 - every page that imported with warnings (dropped formatting, missing pictures, ink, links back into OneNote).

@@ -14,6 +14,8 @@
 .PARAMETER OutDir    Where to write the export. Default: .\onenote-export
 .PARAMETER Notebook  Only these notebooks (by name). Default: all open notebooks.
 .PARAMETER Force     Re-export pages that already exist in OutDir.
+.PARAMETER Backup    Also save an untouched copy of each notebook as .onepkg and PDF in OutDir\backup
+                     (the safety copy to keep before retiring OneNote). Can take a long time for large notebooks.
 
 .EXAMPLE
   .\Export-OneNote.ps1 -Notebook "Small test notebook"
@@ -23,7 +25,8 @@
 param(
   [string]$OutDir = (Join-Path (Get-Location) 'onenote-export'),
   [string[]]$Notebook,
-  [switch]$Force
+  [switch]$Force,
+  [switch]$Backup
 )
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding $false
@@ -58,6 +61,21 @@ if ($Notebook) {
   }
 }
 [IO.File]::WriteAllText((Join-Path $OutDir 'hierarchy.xml'), $hier.OuterXml, $utf8)
+
+if ($Backup) {
+  $backupDir = Join-Path $OutDir 'backup'
+  New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
+  foreach ($nb in @($hier.SelectNodes('//one:Notebook', $ns))) {
+    $safe = ($nb.name -replace '[\\/:*?"<>|]', '_')
+    # 1 = pfOneNotePackage (.onepkg, can be re-opened in OneNote), 3 = pfPDF.
+    foreach ($fmt in @(@{ n = 1; ext = 'onepkg' }, @{ n = 3; ext = 'pdf' })) {
+      $target = Join-Path $backupDir "$safe.$($fmt.ext)"
+      if ((Test-Path $target) -and -not $Force) { continue }
+      Write-Host "Backup: $($nb.name) -> $target"
+      try { $one.Publish($nb.ID, $target, $fmt.n, '') } catch { Write-Log "Backup of '$($nb.name)' as $($fmt.ext) failed: $($_.Exception.Message)" }
+    }
+  }
+}
 
 $pages = @($hier.SelectNodes('//one:Page', $ns))
 Write-Host ("Exporting {0} pages to {1}" -f $pages.Count, $OutDir)

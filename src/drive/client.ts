@@ -96,18 +96,48 @@ export function quote(value: string): string {
 
 const FILE_FIELDS = 'id,name,mimeType,modifiedTime,size,webViewLink,version,parents,trashed,appProperties';
 
+const RETRY_STATUS = new Set([429, 500, 502, 503, 504]);
+const MAX_ATTEMPTS = 6;
+
 export class DriveClient implements DriveApi {
   constructor(
     private readonly getToken: TokenProvider,
     private readonly fetchImpl: Fetch = (...args) => fetch(...args),
+    /** Injectable so tests do not really wait. */
+    private readonly sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
   ) {}
 
+  /**
+   * fetch with Google's recommended backoff: rate-limit (429, or 403 with a rate-limit reason) and server errors
+   * are retried with growing delays, so a big import is slowed down instead of failing. Offline errors are not retried.
+   */
+  private async send(url: string, init: RequestInit = {}): Promise<Response> {
+    for (let attempt = 1; ; attempt++) {
+      const token = await this.getToken();
+      const res = await this.fetchImpl(url, {
+        ...init,
+        headers: { Authorization: `Bearer ${token}`, ...(init.headers ?? {}) },
+      });
+      if (res.ok || attempt >= MAX_ATTEMPTS) return res;
+      let retry = RETRY_STATUS.has(res.status);
+      if (res.status === 403) {
+        try {
+          const body = (await res.clone().json()) as { error?: { errors?: Array<{ reason?: string }>; status?: string } };
+          const reasons = (body.error?.errors ?? []).map((e) => e.reason ?? '');
+          retry = reasons.some((r) => /rateLimitExceeded|userRateLimitExceeded|quotaExceeded/i.test(r)) || /RESOURCE_EXHAUSTED/.test(body.error?.status ?? '');
+        } catch {
+          /* not a rate-limit body */
+        }
+      }
+      if (!retry) return res;
+      const after = Number(res.headers.get('Retry-After'));
+      const wait = Number.isFinite(after) && after > 0 ? after * 1000 : Math.min(32000, 1000 * 2 ** (attempt - 1)) + Math.random() * 400;
+      await this.sleep(wait);
+    }
+  }
+
   private async request<T>(url: string, init: RequestInit = {}): Promise<T> {
-    const token = await this.getToken();
-    const res = await this.fetchImpl(url, {
-      ...init,
-      headers: { Authorization: `Bearer ${token}`, ...(init.headers ?? {}) },
-    });
+    const res = await this.send(url, init);
     if (!res.ok) {
       let detail = res.statusText;
       try {
@@ -122,8 +152,7 @@ export class DriveClient implements DriveApi {
   }
 
   private async requestText(url: string): Promise<string> {
-    const token = await this.getToken();
-    const res = await this.fetchImpl(url, { headers: { Authorization: `Bearer ${token}` } });
+    const res = await this.send(url);
     if (!res.ok) throw new DriveError(`Drive API ${res.status}: ${res.statusText}`, res.status);
     return res.text();
   }
@@ -219,10 +248,7 @@ export class DriveClient implements DriveApi {
   }
 
   async downloadBlob(fileId: string): Promise<Blob> {
-    const token = await this.getToken();
-    const res = await this.fetchImpl(`${API}/files/${encodeURIComponent(fileId)}?alt=media`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    const res = await this.send(`${API}/files/${encodeURIComponent(fileId)}?alt=media`);
     if (!res.ok) throw new DriveError(`Drive API ${res.status}: ${res.statusText}`, res.status);
     return res.blob();
   }

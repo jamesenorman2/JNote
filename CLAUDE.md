@@ -35,5 +35,11 @@
 - History: `src/store/history.ts` uses Drive revisions (list, preview, restore as a new edit, keepForever).
 - Print: `src/export/print.ts` renders pages to a `#print-root` layer and calls `window.print()` (PDF via the print dialog).
 
+## Phase 4 (migration support)
+- `src/import/onenote/verify.ts`: reconciles an export against the local DB and Drive (counts, word coverage, attachments,
+  levels, sync state); `ImportView` has "Check now" and the spot-check screen. Checklist: `docs/MIGRATION.md`.
+- `DriveClient.send()` retries 429/5xx and rate-limit 403s with backoff (`src/drive/retry.test.ts`).
+- Exporter `-Backup` writes `.onepkg` + PDF per notebook.
+
 ## Commands
 - `npm run dev` / `npm test` / `npm run build`

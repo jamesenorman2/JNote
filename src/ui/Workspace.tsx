@@ -197,7 +197,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
 
       {importing && (
         <div className="overlay">
-          <ImportView ws={ws} session={session} onClose={() => setImporting(false)} />
+          <ImportView ws={ws} session={session} onClose={() => setImporting(false)} onOpen={(id) => { setImporting(false); openPage(id); }} />
         </div>
       )}
 

@@ -156,3 +156,7 @@ input[type='checkbox'] { accent-color: var(--fg); }
   #print-root td, #print-root th { border: 1px solid #000; padding: .25em .5em; }
   #print-root pre { white-space: pre-wrap; border: 1px solid #000; padding: .5em; }
 }
+
+.import .sidebyside { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.import .sidebyside .report { max-height: 40vh; overflow: auto; }
+@media (max-width: 700px) { .import .sidebyside { grid-template-columns: 1fr; } }
