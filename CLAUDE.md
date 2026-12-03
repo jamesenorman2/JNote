@@ -89,3 +89,9 @@
 - `GoogleAuth` (token model) keeps the access token in localStorage (`jnote.token`, ~1h) so a refresh doesn't need Google again; cleared on sign-out.
 - Once it expires, a new token needs Google's popup, which browsers only allow from a click/key press: `WorkspaceView` retries on the first
   interaction while sync status is `auth`. Truly silent renewal would need the auth-code flow with a refresh token via a Vercel function (needs a client secret; not built).
+
+## Screen sizes (1080p to 4K)
+- Everything is sized in `rem`; the root font size steps up with width (15px, 16px ≥1800, 20px ≥2300, 24px ≥3000, 28px ≥3600) so 1080p, 1440p and 4K look alike. Don't add `px` sizes for layout or type (hairlines/radii only).
+- The editor column is capped at `62rem` (title, toolbar, tag bar, text, Page menu line up). Canvas pages stay full width.
+- Canvas box data is stored in 15px baseline pixels; `CanvasPage` multiplies by `useScale()` (root font / 15) to draw and divides drag distances by it. Keep `--zoom` in styles.css in step with the steps above.
+- Layout switches (Flow ⇄ Canvas) flush pending editor text first; they used to lose the last keystrokes.

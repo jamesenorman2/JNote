@@ -91,12 +91,14 @@ function EditorInner({ ws, pageId, sectionId, title: initialTitle, initialBody }
   const bodyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const titleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  const flush = () => {
+  const flush = (): Promise<unknown> => {
     clearTimeout(bodyTimer.current);
     clearTimeout(titleTimer.current);
-    if (pendingBody.current !== null) void ws.repo.setPageBody(idRef.current, pendingBody.current);
-    if (pendingTitle.current !== null) void ws.repo.setPageTitle(idRef.current, pendingTitle.current);
+    const writes: Promise<unknown>[] = [];
+    if (pendingBody.current !== null) writes.push(ws.repo.setPageBody(idRef.current, pendingBody.current));
+    if (pendingTitle.current !== null) writes.push(ws.repo.setPageTitle(idRef.current, pendingTitle.current));
     pendingBody.current = pendingTitle.current = null;
+    return Promise.all(writes);
   };
 
   const editor = useEditor({
@@ -170,9 +172,9 @@ function EditorInner({ ws, pageId, sectionId, title: initialTitle, initialBody }
         onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), editor?.commands.focus('start'))}
       />
       <TagBar ws={ws} pageId={pageId} />
-      <div className="canvasbar">
+      <div className="canvasbar flowbar">
         <span className="grow" />
-        <button className="ghost" title="Place text boxes anywhere on the page" onClick={() => void ws.repo.setPageLayout(idRef.current, 'canvas')}>Flow ⇄ Canvas</button>
+        <button className="ghost" title="Place text boxes anywhere on the page" onClick={() => void flush().then(() => ws.repo.setPageLayout(idRef.current, 'canvas'))}>Flow ⇄ Canvas</button>
       </div>
       {editor && <Toolbar editor={editor} onFiles={insertFiles} />}
       <EditorContent editor={editor} className="editor-content" />

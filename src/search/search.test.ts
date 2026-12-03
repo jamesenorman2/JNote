@@ -49,6 +49,7 @@ describe('search', () => {
   it('normalises tags and strips markdown', () => {
     expect(normalizeTag(' #Big Idea ')).toBe('big-idea');
     expect(plainText('## Hi [a](http://x) **b**')).not.toContain('http');
+    expect(plainText('One\n\n<!-- block -->\n\nTwo')).not.toContain('block');
   });
 });
 

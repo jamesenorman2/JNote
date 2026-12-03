@@ -34,6 +34,7 @@ export interface Hit {
 /** Text worth indexing: link targets and image paths are noise. */
 export function plainText(md: string): string {
   return md
+    .replace(/<!--[\s\S]*?-->/g, ' ') // canvas block separators and other comments
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/^\s*(?:[-*]\s\[[ x]\]|[-*+]|\d+\.|>|#{1,6})\s+/gm, '')
     .replace(/[*_`~|\\]/g, ' ')

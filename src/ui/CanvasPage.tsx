@@ -27,9 +27,21 @@ function useNarrow(): boolean {
   return n;
 }
 
+/** How much bigger than the 15px baseline the interface is drawn (1080p/1440p/4K steps in styles.css). Box data stays in baseline pixels. */
+function useScale(): number {
+  const read = () => parseFloat(getComputedStyle(document.documentElement).fontSize) / 15 || 1;
+  const [k, setK] = useState(read);
+  useEffect(() => {
+    const f = () => setK(read());
+    window.addEventListener('resize', f);
+    return () => window.removeEventListener('resize', f);
+  }, []);
+  return k;
+}
+
 /** One text box on the canvas: a small editor with a handle to drag it and an edge to resize it. */
-function Block({ item, stacked, focus, ui, onMd, onBox, onDelete, onActive }: {
-  item: Item; stacked: boolean; focus: boolean; ui: ReturnType<typeof useAttachmentUi>;
+function Block({ item, stacked, k, focus, ui, onMd, onBox, onDelete, onActive }: {
+  item: Item; stacked: boolean; k: number; focus: boolean; ui: ReturnType<typeof useAttachmentUi>;
   onMd: (key: string, md: string) => void; onBox: (key: string, patch: Partial<Box>) => void;
   onDelete: (key: string) => void; onActive: (e: Editor) => void;
 }) {
@@ -76,7 +88,7 @@ function Block({ item, stacked, focus, ui, onMd, onBox, onDelete, onActive }: {
     el.setPointerCapture(down.pointerId);
     const start = { x: down.clientX, y: down.clientY, box: item.box };
     const move = (e: PointerEvent) => {
-      const dx = e.clientX - start.x, dy = e.clientY - start.y;
+      const dx = (e.clientX - start.x) / k, dy = (e.clientY - start.y) / k;
       if (kind === 'move') onBox(item.key, { x: Math.max(0, start.box.x + dx), y: Math.max(0, start.box.y + dy) });
       else onBox(item.key, { w: Math.max(160, start.box.w + dx) });
     };
@@ -89,7 +101,7 @@ function Block({ item, stacked, focus, ui, onMd, onBox, onDelete, onActive }: {
   };
 
   return (
-    <div className={`cblock${stacked ? ' stacked' : ''}`} data-key={item.key} style={stacked ? undefined : { left: item.box.x, top: item.box.y, width: item.box.w }}>
+    <div className={`cblock${stacked ? ' stacked' : ''}`} data-key={item.key} style={stacked ? undefined : { left: item.box.x * k, top: item.box.y * k, width: item.box.w * k }}>
       <div className="chandle" onPointerDown={drag('move')} title={stacked ? undefined : 'Drag to move'}>
         <span aria-hidden>⠿</span>
         <button className="ghost" aria-label="Delete text box" onPointerDown={(e) => e.stopPropagation()} onClick={() => onDelete(item.key)}>✕</button>
@@ -109,6 +121,7 @@ export function CanvasPage({ ws, pageId, sectionId, title: initialTitle, initial
   sectionRef.current = sectionId;
   const ui = useAttachmentUi(ws, idRef, sectionRef);
   const narrow = useNarrow();
+  const k = useScale();
 
   const [title, setTitle] = useState(initialTitle);
   const [items, setItems] = useState<Item[]>(() => {
@@ -125,14 +138,16 @@ export function CanvasPage({ ws, pageId, sectionId, title: initialTitle, initial
   const pendingTitle = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const dirty = useRef(false);
-  const flush = () => {
+  const flush = (): Promise<unknown> => {
     clearTimeout(timer.current);
+    const writes: Promise<unknown>[] = [];
     if (dirty.current) {
       dirty.current = false;
-      void ws.repo.setPageCanvas(idRef.current, itemsRef.current.map((i) => i.md), itemsRef.current.map((i) => i.box));
+      writes.push(ws.repo.setPageCanvas(idRef.current, itemsRef.current.map((i) => i.md), itemsRef.current.map((i) => i.box)));
     }
-    if (pendingTitle.current !== null) void ws.repo.setPageTitle(idRef.current, pendingTitle.current);
+    if (pendingTitle.current !== null) writes.push(ws.repo.setPageTitle(idRef.current, pendingTitle.current));
     pendingTitle.current = null;
+    return Promise.all(writes);
   };
   const change = (fn: (prev: Item[]) => Item[]) => {
     itemsRef.current = fn(itemsRef.current);
@@ -163,7 +178,7 @@ export function CanvasPage({ ws, pageId, sectionId, title: initialTitle, initial
   };
   const addBox = () => {
     const els = [...(surface.current?.querySelectorAll<HTMLElement>('.cblock') ?? [])];
-    const bottom = els.length ? Math.max(...els.map((e) => e.offsetTop + e.offsetHeight)) : 0;
+    const bottom = els.length ? Math.max(...els.map((e) => e.offsetTop + e.offsetHeight)) / k : 0;
     const key = `b${nextKey.current++}`;
     const y = els.length ? bottom + 24 : 24;
     change((p) => [...p, { key, md: '', box: { x: itemsRef.current[0]?.box.x ?? 24, y, w: itemsRef.current[0]?.box.w ?? DEFAULT_W, h: 0 } }]);
@@ -191,12 +206,12 @@ export function CanvasPage({ ws, pageId, sectionId, title: initialTitle, initial
       <div className="canvasbar">
         {active ? <Toolbar editor={active} onFiles={(f) => void ui.insert(active, f)} /> : <span className="muted pad">Click a text box to format it.</span>}
         <button className="ghost" onClick={addBox}>＋ Text box</button>
-        <button className="ghost" title="Turn this page back into a normal page" onClick={() => void ws.repo.setPageLayout(idRef.current, 'flow')}>Canvas ⇄ Flow</button>
+        <button className="ghost" title="Turn this page back into a normal page" onClick={() => void flush().then(() => ws.repo.setPageLayout(idRef.current, 'flow'))}>Canvas ⇄ Flow</button>
       </div>
       <div className="canvas">
-        <div ref={surface} className="csurface" style={narrow ? undefined : { width: extent.x + 200, height: extent.y + 300 }}>
+        <div ref={surface} className="csurface" style={narrow ? undefined : { width: (extent.x + 200) * k, height: (extent.y + 300) * k }}>
           {shown.map((it) => (
-            <Block key={it.key} item={it} stacked={narrow} focus={focusKey === it.key} ui={ui} onMd={onMd} onBox={onBox} onDelete={onDelete} onActive={setActive} />
+            <Block key={it.key} item={it} stacked={narrow} k={k} focus={focusKey === it.key} ui={ui} onMd={onMd} onBox={onBox} onDelete={onDelete} onActive={setActive} />
           ))}
         </div>
       </div>
