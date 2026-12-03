@@ -5,10 +5,10 @@
 - Drive location: `My Drive/0 - Ai Brain/JNote` (configurable via `VITE_JNOTE_*` env vars).
 
 ## Workflow (agreed with James)
-- Develop on a `claude/*` branch; each push gets a Vercel preview.
-- **When `npm test` and `npm run build` pass, merge to `main` and push without asking.**
+- Single branch: **`main` only**. No feature branches.
+- **When `npm test` and `npm run build` pass, commit to `main` and push without asking.**
   `main` is the Vercel production branch (https://jnote-omega.vercel.app).
-- Never merge to `main` with failing tests or build.
+- Never push to `main` with failing tests or build.
 
 ## Commands
 - `npm run dev` / `npm test` / `npm run build`
