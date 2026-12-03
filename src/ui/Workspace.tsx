@@ -9,6 +9,7 @@ import { ImportView } from './ImportView';
 import { FindView } from './FindView';
 import { BinView } from './BinView';
 import { HistoryView } from './HistoryView';
+import { MoveDialog } from './MoveDialog';
 import { printPages, type PrintablePage } from '../export/print';
 import { indexAttachments } from '../search/indexer';
 
@@ -58,6 +59,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   const [nav, setNav] = useState<Nav>(loadNav);
   const [importing, setImporting] = useState(false);
   const [showBin, setShowBin] = useState(false);
+  const [moving, setMoving] = useState(false);
   const [historyFor, setHistoryFor] = useState<string | null>(null);
   const [find, setFind] = useState<{ tab?: 'search' | 'tags' | 'todos'; tag?: string } | null>(null);
   const [mobilePane, setMobilePane] = useState<'pages' | 'editor'>('pages');
@@ -170,6 +172,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         )}
         <span className="grow" />
         <SyncBadge status={status} onSignIn={() => session.auth.signIn().then(() => ws.engine.sync()).catch(() => {})} />
+        <button className="ghost" title="Today's daily note" onClick={() => void ws.repo.openDaily().then(openPage)}>Today</button>
         <button className="ghost" title="Search (Ctrl+K)" onClick={() => setFind({ tab: 'search' })}>Search</button>
         <button className="ghost" title="Tags and to-dos" onClick={() => setFind({ tab: 'tags' })}>Tags</button>
         <button className="ghost" title="Deleted pages and sections" onClick={() => setShowBin(true)}>Bin</button>
@@ -181,6 +184,20 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         <div className="overlay">
           <FindView ws={ws} drive={session.drive} initialTab={find.tab} initialTag={find.tag} onOpen={openPage} onClose={() => setFind(null)} />
         </div>
+      )}
+
+      {moving && r.page && (
+        <MoveDialog
+          ix={ix}
+          currentFolderId={r.page.parentId}
+          onClose={() => setMoving(false)}
+          onPick={async (folderId) => {
+            const id = r.page!.id;
+            setMoving(false);
+            await ws.repo.movePage(id, folderId);
+            openPage(id);
+          }}
+        />
       )}
 
       {historyFor && (
@@ -262,6 +279,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
                   <button title="Make subpage" onClick={() => pageActions('indent')}>⇥</button>
                   <button title="Promote to page" onClick={() => pageActions('outdent')}>⇤</button>
                   <button title="Print or save as PDF" onClick={() => void print('page')}>🖨</button>
+                  <button title="Move page to another section" onClick={() => setMoving(true)}>⇄</button>
                   <button title="Page history" onClick={() => setHistoryFor(r.page!.id)}>🕘</button>
                   <button title="Delete page" onClick={() => remove(r.page!.id, 'page', r.page!.meta?.title ?? r.page!.name)}>✕</button>
                 </div>

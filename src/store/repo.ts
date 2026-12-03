@@ -52,23 +52,65 @@ export class Repo {
   }
 
   async createPage(containerId: string, title = 'Untitled page'): Promise<string> {
+    return this.createPageWith(containerId, { title });
+  }
+
+  /** Create a page with content already in it (captures, daily notes). */
+  async createPageWith(
+    containerId: string,
+    opts: { title: string; body?: string; tags?: string[]; extra?: Record<string, unknown>; fileName?: string; created?: string },
+  ): Promise<string> {
     const container = await this.db.nodes.get(await this.live(containerId));
     if (!container) throw new Error('Section not found');
     containerId = container.id;
     const now = new Date().toISOString();
-    const meta = { id: ulid(), title, created: now, modified: now, tags: [] as string[], layout: 'flow' as const };
+    const meta = { ...opts.extra, id: ulid(), title: opts.title, created: opts.created ?? now, modified: now, tags: opts.tags ?? [], layout: 'flow' as const };
     const node: NodeRec = {
       id: localId(), kind: 'page', parentId: containerId, loaded: true, dirty: 'create', meta,
-      name: uniqueName(fileNameFromTitle(title), await this.siblingNames(containerId)),
+      name: uniqueName(opts.fileName ?? fileNameFromTitle(opts.title), await this.siblingNames(containerId)),
     };
     const list = await this.currentOrder(container); // before adding the page, so it is not listed twice
     await this.db.transaction('rw', this.db.nodes, this.db.bodies, async () => {
       await this.db.nodes.put(node);
-      await this.db.bodies.put({ id: node.id, body: '', rev: 1 });
+      await this.db.bodies.put({ id: node.id, body: opts.body ?? '', rev: 1 });
     });
     await this.saveOrder(container.id, [...list, { id: meta.id, level: 0 }]);
     this.onChange();
     return node.id;
+  }
+
+  private async childFolder(parentId: string, name: string): Promise<NodeRec | undefined> {
+    return (await this.db.nodes.where('parentId').equals(parentId).toArray()).find(
+      (n) => n.kind === 'folder' && n.dirty !== 'trash' && n.name.toLowerCase() === name.toLowerCase(),
+    );
+  }
+
+  /** The Inbox folder (where captures arrive), created if it does not exist yet. */
+  async inboxId(): Promise<string> {
+    return (await this.childFolder(this.rootId, 'Inbox'))?.id ?? (await this.createFolder(this.rootId, 'Inbox', 'notebook'));
+  }
+
+  private dailyLock: Promise<unknown> = Promise.resolve();
+
+  /** Today's note: Daily/YYYY/MM/YYYY-MM-DD.md, made from a small template the first time. Returns the page's node id. */
+  openDaily(date: Date = new Date()): Promise<string> {
+    const run = this.dailyLock.then(() => this.openDailyNow(date));
+    this.dailyLock = run.catch(() => {});
+    return run;
+  }
+
+  private async openDailyNow(date: Date): Promise<string> {
+    const two = (n: number) => String(n).padStart(2, '0');
+    const y = String(date.getFullYear()), m = two(date.getMonth() + 1), day = `${y}-${m}-${two(date.getDate())}`;
+    const daily = (await this.childFolder(this.rootId, 'Daily'))?.id ?? (await this.createFolder(this.rootId, 'Daily', 'notebook'));
+    const year = (await this.childFolder(daily, y))?.id ?? (await this.createFolder(daily, y, 'group'));
+    const month = (await this.childFolder(year, m))?.id ?? (await this.createFolder(year, m, 'section'));
+    const existing = (await this.db.nodes.where('parentId').equals(month).toArray()).find((n) => n.kind === 'page' && n.dirty !== 'trash' && n.name === day);
+    if (existing) return existing.id;
+    const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const title = `${DAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()]} ${y}`;
+    return this.createPageWith(month, { title, fileName: day, tags: ['daily'], body: '## Plan\n\n## Notes\n\n' });
   }
 
   async setPageBody(pageId: string, body: string): Promise<void> {
@@ -126,6 +168,23 @@ export class Repo {
       ...node, meta: { ...node.meta, tags: clean, modified: new Date().toISOString() },
       dirty: node.dirty === 'create' ? 'create' : 'update',
     });
+    this.onChange();
+  }
+
+  /** Move a page into another section (or any folder). Its attachments follow when the change reaches Drive. */
+  async movePage(pageNodeId: string, targetId: string): Promise<void> {
+    const id = await this.live(pageNodeId);
+    const page = await this.db.nodes.get(id);
+    const target = await this.db.nodes.get(await this.live(targetId));
+    if (!page || page.kind !== 'page' || !target || target.kind !== 'folder' || target.name === '.jnote') return;
+    if (page.parentId === target.id) return;
+    const from = await this.db.nodes.get(page.parentId);
+    const name = uniqueName(fileNameFromTitle(page.meta?.title ?? page.name), await this.siblingNames(target.id));
+    const metaId = page.meta?.id;
+    const targetOrder = await this.currentOrder(target);
+    await this.db.nodes.put({ ...page, parentId: target.id, name, dirty: page.dirty === 'create' ? 'create' : 'update' });
+    if (from && metaId) await this.saveOrder(from.id, (await this.currentOrder(from)).filter((e) => e.id !== metaId));
+    if (metaId) await this.saveOrder(target.id, [...targetOrder.filter((e) => e.id !== metaId), { id: metaId, level: 0 }]);
     this.onChange();
   }
 

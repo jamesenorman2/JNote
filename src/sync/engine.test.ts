@@ -397,3 +397,49 @@ describe('attachments', () => {
     expect([...drive.files.values()].some((f) => f.name === 'late.png')).toBe(true);
   });
 });
+
+describe('moving pages', () => {
+  it('moves the Drive file, its attachments, and both section orders', async () => {
+    const att = new Attachments(db, drive);
+    const nb = await repo.createNotebook('N');
+    const a = await repo.createFolder(nb, 'A', 'section');
+    await repo.createFolder(nb, 'B', 'section');
+    const pg = await repo.createPage(a, 'Moves');
+    const path = await att.add(pg, new Blob(['png'], { type: 'image/png' }), 'pic.png');
+    await repo.setPageBody(pg, `![x](${path})\n`);
+    await sync();
+    const page = await pageByTitle('Moves');
+    const secA = (await db.nodes.toArray()).find((x) => x.name === 'A')!;
+    const secB = (await db.nodes.toArray()).find((x) => x.name === 'B')!;
+
+    await repo.movePage(page.id, secB.id);
+    await sync();
+
+    const moved = await pageByTitle('Moves');
+    expect(moved.parentId).toBe(secB.id);
+    expect(drive.files.get(moved.id)!.parents).toEqual([secB.id]);
+    const attB = drive.child(secB.id, '_attachments')!;
+    expect(drive.child(attB.id, page.meta!.id!)).toBeTruthy();
+    expect(drive.child(drive.child(secA.id, '_attachments')!.id, page.meta!.id!)).toBeUndefined();
+    const orderA = JSON.parse(drive.files.get(drive.child(secA.id, '_section.json')!.id)!.content).pages ?? [];
+    const orderB = JSON.parse(drive.files.get(drive.child(secB.id, '_section.json')!.id)!.content).pages;
+    expect(orderA).toHaveLength(0);
+    expect(orderB.map((e: { id: string }) => e.id)).toEqual([page.meta!.id]);
+  });
+
+  it('keeps the page name unique in the new section', async () => {
+    const nb = await repo.createNotebook('N');
+    const a = await repo.createFolder(nb, 'A', 'section');
+    const b = await repo.createFolder(nb, 'B', 'section');
+    await repo.createPage(a, 'Same');
+    await repo.createPage(b, 'Same');
+    await sync();
+    const all = await db.nodes.toArray();
+    const secA = all.find((x) => x.name === 'A')!;
+    const secB = all.find((x) => x.name === 'B')!;
+    const first = (await pages()).find((p) => p.name === 'Same' && p.parentId === secA.id)!;
+    await repo.movePage(first.id, secB.id);
+    await sync();
+    expect((await pages()).map((p) => p.name).sort()).toEqual(['Same', 'Same (2)']);
+  });
+});

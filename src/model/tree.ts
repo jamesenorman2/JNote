@@ -2,8 +2,8 @@ import type { NodeRec } from '../store/db';
 import type { PageOrderEntry, SidecarRole } from './sidecar';
 import { normalize } from './order';
 
-/** Folders in the JNote root that are not notebooks. Inbox and Daily get their own views in later phases. */
-export const RESERVED_ROOT_FOLDERS = new Set(['.jnote', 'Inbox', 'Daily']);
+/** Folders in the JNote root that are not notebooks. Inbox (captures) and Daily (daily notes) are ordinary notebooks. */
+export const RESERVED_ROOT_FOLDERS = new Set(['.jnote']);
 
 export interface Index {
   rootId: string;

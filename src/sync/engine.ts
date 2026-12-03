@@ -426,7 +426,7 @@ export class SyncEngine {
   }
 
   private async pushPageUpdates(): Promise<void> {
-    const todo = await this.db.nodes.filter((n) => n.kind === 'page' && n.dirty === 'update').toArray();
+    const todo = await this.db.nodes.filter((n) => n.kind === 'page' && n.dirty === 'update' && !isLocalId(n.parentId)).toArray();
     for (const n of todo) {
       const bodyRec = await this.db.bodies.get(n.id);
       const body = bodyRec?.body ?? '';
@@ -447,6 +447,11 @@ export class SyncEngine {
         continue;
       }
       let f = await this.drive.updateTextFile(n.id, content);
+      const from = remote.parents?.[0];
+      if (from && from !== n.parentId) {
+        f = await this.drive.move(n.id, from, n.parentId);
+        await this.moveAttachments(n.meta?.id, from, n.parentId);
+      }
       if (n.name !== n.remoteName) f = await this.drive.rename(n.id, `${n.name}.md`);
 
       const cur = await this.db.nodes.get(n.id);
@@ -455,6 +460,16 @@ export class SyncEngine {
       const edited = cur.meta?.modified !== n.meta?.modified || cur.name !== n.name || curBody !== body;
       await this.db.nodes.put({ ...cur, remoteVersion: f.version, remoteName: n.name, dirty: edited ? 'update' : undefined });
     }
+  }
+
+  /** A moved page takes its `_attachments/<page id>` folder along to the new section. */
+  private async moveAttachments(pageMetaId: string | undefined, fromId: string, toId: string): Promise<void> {
+    if (!pageMetaId) return;
+    const oldDir = await this.drive.findFolder(fromId, ATTACHMENTS_DIR);
+    const pageDir = oldDir && (await this.drive.findFolder(oldDir.id, pageMetaId));
+    if (!oldDir || !pageDir) return;
+    const newDir = (await this.drive.findFolder(toId, ATTACHMENTS_DIR)) ?? (await this.drive.createFolder(toId, ATTACHMENTS_DIR));
+    await this.drive.move(pageDir.id, oldDir.id, newDir.id);
   }
 
   private async pushPageCreates(): Promise<void> {

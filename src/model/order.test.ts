@@ -50,8 +50,8 @@ describe('tree', () => {
   ];
   const ix = indexNodes(nodes, 'root');
 
-  it('lists notebooks and hides reserved folders', () => {
-    expect(notebooks(ix).map((n) => n.name)).toEqual(['Home', 'Work']);
+  it('lists notebooks (Inbox included) and hides the app folder', () => {
+    expect(notebooks(ix).map((n) => n.name)).toEqual(['Home', 'Inbox', 'Work']);
   });
   it('decides roles', () => {
     expect(roleOf(ix, ix.byId.get('nb1')!)).toBe('notebook');
