@@ -309,3 +309,15 @@ button.cite:hover { background: rgba(138, 164, 255, .25); }
   #print-root td, #print-root th { border: 1px solid #000; padding: .25em .5em; }
   #print-root pre { white-space: pre-wrap; border: 1px solid #000; padding: .5em; }
 }
+
+/* Library sections, top-level notebooks, quick lists */
+.quick, .lib-head { padding: .25rem .5rem 0; }
+.quick h3, .lib-head h3 { margin: .5rem .25rem .2rem; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.lib-head { display: flex; align-items: center; gap: .15rem; }
+.lib-head h3 { margin-right: auto; }
+button.small { padding: .15rem .4rem; font-size: .78rem; color: var(--muted); }
+.quick .page-row { width: 100%; }
+.folder-row.top { margin-top: .15rem; }
+.folder-row.top .folder-main { font-size: 1.04em; font-weight: 700; letter-spacing: .01em; }
+.folder-row.top .twisty { color: var(--accent); }
+.quick .page-row { padding-left: .5rem; }

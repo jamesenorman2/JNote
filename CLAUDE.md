@@ -116,3 +116,7 @@
 - A plain page edit (same folder and name; `remoteParentId`/`remoteName` match) is ONE Drive request (`updateTextFile`); `sync()` pulls first so conflicts are caught there.
   Moves/renames/older records still check with `getFile` first. Dirty pages push in a pool of 4. Push debounce 700 ms, poll every 8 s while visible, sync on focus/online,
   and triggers coalesce into one waiting cycle (`SyncEngine.waiting`).
+
+## UpNote-style sidebar
+- Library pane: **Pinned** (`pinned: true` in page front matter, `Repo.setPagePinned`, Page menu "Pin to top"), **Recent** (last pages opened on this device, localStorage `jnote.recent`),
+  then the library tree with Collapse all / Expand all; top-level notebooks are styled bolder (`.folder-row.top`). Alt+N = new page (Ctrl+N is the browser's), Ctrl+K = search.

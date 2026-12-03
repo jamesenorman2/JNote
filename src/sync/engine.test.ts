@@ -455,3 +455,15 @@ describe('sync speed', () => {
     expect(drive.text(pg.id)).toContain('changed body');
   });
 });
+
+describe('pinning', () => {
+  it('stores pinned in the page file and syncs it', async () => {
+    const pg = await seeded();
+    await repo.setPagePinned(pg.id, true);
+    await sync();
+    expect(drive.text(pg.id)).toContain('pinned: true');
+    await repo.setPagePinned(pg.id, false);
+    await sync();
+    expect(drive.text(pg.id)).not.toContain('pinned');
+  });
+});

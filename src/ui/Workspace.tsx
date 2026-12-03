@@ -140,6 +140,9 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setFind({ tab: 'search' });
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'n') {
+        e.preventDefault(); // Ctrl+N belongs to the browser, so a new page is Alt+N
+        void addPageRef.current();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -153,6 +156,29 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   const ask = async (label: string, initial = '', ok = 'OK') => (await dialogs.ask(label, initial, ok)) || null;
   const crumbs = r.page ? pathTo(ix, r.page.id).slice(0, -1).map((n) => n.name).join(' › ') : '';
 
+  const pinned = useMemo(
+    () => [...ix.byId.values()].filter((n) => n.kind === 'page' && n.meta?.pinned === true).sort((a, b) => (a.meta?.title ?? a.name).localeCompare(b.meta?.title ?? b.name)),
+    [ix],
+  );
+  const [recentIds, setRecentIds] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem('jnote.recent') ?? '[]') as string[]; } catch { return []; }
+  });
+  const currentMetaId = r.page?.meta?.id;
+  useEffect(() => {
+    if (!currentMetaId) return;
+    setRecentIds((ids) => {
+      const next = [currentMetaId, ...ids.filter((i) => i !== currentMetaId)].slice(0, 8);
+      localStorage.setItem('jnote.recent', JSON.stringify(next));
+      return next;
+    });
+  }, [currentMetaId]);
+  const recent = useMemo(() => {
+    const byMeta = new Map<string, NodeRec>();
+    for (const n of ix.byId.values()) if (n.kind === 'page' && n.meta?.id) byMeta.set(n.meta.id, n);
+    return recentIds.map((m) => byMeta.get(m)).filter((n): n is NodeRec => !!n && n.id !== r.page?.id).slice(0, 5);
+  }, [ix, recentIds, r.page?.id]);
+  const allFolderIds = useMemo(() => [...ix.byId.values()].filter((n) => n.kind === 'folder' && n.name !== '.jnote' && n.name !== '_attachments').map((n) => n.id), [ix]);
+
   async function addTopFolder() {
     const name = await ask('Name the new top-level folder (for example Projects, Proposals or Handbook)', '', 'Create');
     if (!name) return;
@@ -165,12 +191,14 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     const id = await ws.repo.createFolder(parent.id, name, 'section');
     setNav({ open: [...r.open, parent.id, id], folder: id });
   }
+  const addPageRef = useRef<() => Promise<void>>(async () => {});
   async function addPage(folder: NodeRec | undefined = r.folder) {
     if (!folder) return addTopFolder();
     const id = await ws.repo.createPage(folder.id);
     setNav({ open: [...r.open, folder.id], page: id });
     setMobilePane('editor');
   }
+  addPageRef.current = () => addPage();
   async function rename(id: string, current: string) {
     const name = await ask('Rename to', current, 'Rename');
     if (name) await ws.repo.renameFolder(id, name);
@@ -346,6 +374,28 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
               </button>
               <button className="ghost" title="New top-level folder" onClick={() => void addTopFolder()}>＋ Folder</button>
             </div>
+            {(pinned.length > 0 || recent.length > 0) && (
+              <div className="quick">
+                {pinned.length > 0 && <h3>Pinned</h3>}
+                {pinned.map((n) => (
+                  <button key={n.id} className={`page-row${n.id === r.page?.id ? ' active' : ''}`} onClick={() => void openPage(n.id)} title={n.meta?.title ?? n.name}>
+                    <span className="name">{n.meta?.title ?? n.name}</span>
+                  </button>
+                ))}
+                {recent.length > 0 && <h3>Recent</h3>}
+                {recent.map((n) => (
+                  <button key={n.id} className="page-row" onClick={() => void openPage(n.id)} title={n.meta?.title ?? n.name}>
+                    <span className="name">{n.meta?.title ?? n.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="lib-head">
+              <h3>Library</h3>
+              <span className="grow" />
+              <button className="ghost small" onClick={() => setNav({ open: [], folder: r.picked?.id, page: r.page?.id })}>Collapse all</button>
+              <button className="ghost small" onClick={() => setNav({ open: allFolderIds, folder: r.picked?.id, page: r.page?.id })}>Expand all</button>
+            </div>
             <Outline
               rows={r.rows}
               pageId={r.page?.id}
@@ -387,6 +437,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
                       { label: 'Make subpage of the page above', onClick: () => pageActions('indent') },
                       { label: 'Promote to a full page', onClick: () => pageActions('outdent') },
                       { label: 'Move to another folder…', onClick: () => setMoving(true) },
+                      { label: r.page.meta?.pinned ? 'Unpin from top' : 'Pin to top', onClick: () => void ws.repo.setPagePinned(r.page!.id, !r.page!.meta?.pinned) },
                       'sep',
                       { label: 'Print or save as PDF', onClick: () => void print() },
                       { label: 'Page history and restore', onClick: () => setHistoryFor(r.page!.id) },

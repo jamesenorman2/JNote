@@ -34,7 +34,7 @@ export function Outline({ rows, pageId, folderId, actions }: { rows: OutlineRow[
               key={node.id}
               role="treeitem"
               aria-expanded={open}
-              className={`folder-row${selected ? ' active' : ''}${over ? ' drop' : ''}`}
+              className={`folder-row${depth === 0 ? ' top' : ''}${selected ? ' active' : ''}${over ? ' drop' : ''}`}
               onDragOver={(e) => {
                 if (!drag) return;
                 e.preventDefault();

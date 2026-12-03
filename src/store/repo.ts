@@ -192,6 +192,18 @@ export class Repo {
     this.onChange();
   }
 
+  /** Pin a page to the top of the library (kept as `pinned: true` in its front matter, so it syncs and travels with the file). */
+  async setPagePinned(pageId: string, pinned: boolean): Promise<void> {
+    const id = await this.live(pageId);
+    const node = await this.db.nodes.get(id);
+    if (!node || node.kind !== 'page' || !!node.meta?.pinned === pinned) return;
+    await this.db.nodes.put({
+      ...node, meta: { ...node.meta, pinned: pinned ? true : undefined, modified: new Date().toISOString() },
+      dirty: node.dirty === 'create' ? 'create' : 'update',
+    });
+    this.onChange();
+  }
+
   /** Move a page into another section (or any folder). Its attachments follow when the change reaches Drive. */
   async movePage(pageNodeId: string, targetId: string): Promise<void> {
     const id = await this.live(pageNodeId);
