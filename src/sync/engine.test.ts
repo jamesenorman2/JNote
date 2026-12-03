@@ -443,3 +443,15 @@ describe('moving pages', () => {
     expect((await pages()).map((p) => p.name).sort()).toEqual(['Same', 'Same (2)']);
   });
 });
+
+describe('sync speed', () => {
+  it('uploads a plain edit with one Drive request and no lookup', async () => {
+    const pg = await seeded();
+    await repo.setPageBody(pg.id, 'changed body\n');
+    drive.calls.length = 0;
+    await engine.sync();
+    expect(drive.calls.filter((c) => c.startsWith('getFile'))).toEqual([]);
+    expect(drive.calls.filter((c) => c.startsWith('updateTextFile'))).toHaveLength(1);
+    expect(drive.text(pg.id)).toContain('changed body');
+  });
+});

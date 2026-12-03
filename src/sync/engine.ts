@@ -49,6 +49,7 @@ export class SyncEngine {
   private listeners = new Set<() => void>();
   private pushTimer: ReturnType<typeof setTimeout> | undefined;
   private hydrating: Promise<void> | null = null;
+  private waiting: Promise<void> | null = null;
   private stopFns: Array<() => void> = [];
 
   constructor(
@@ -82,16 +83,19 @@ export class SyncEngine {
 
   // ---- lifecycle ------------------------------------------------------------------------
 
-  /** Begin background syncing: now, every 30s while visible, when the tab regains focus, and when back online. */
+  /** Begin background syncing: now, every 8s while visible, when the tab regains focus, and when back online. */
   start(): void {
     const kick = () => void this.sync();
     const onVisible = () => document.visibilityState === 'visible' && kick();
-    const timer = setInterval(() => document.visibilityState === 'visible' && kick(), 30_000);
+    // Poll the (cheap) changes feed often while the tab is in front, so edits from another device appear within seconds.
+    const timer = setInterval(() => document.visibilityState === 'visible' && kick(), 8_000);
     window.addEventListener('online', kick);
+    window.addEventListener('focus', kick);
     document.addEventListener('visibilitychange', onVisible);
     this.stopFns.push(
       () => clearInterval(timer),
       () => window.removeEventListener('online', kick),
+      () => window.removeEventListener('focus', kick),
       () => document.removeEventListener('visibilitychange', onVisible),
     );
     kick();
@@ -103,7 +107,7 @@ export class SyncEngine {
   }
 
   /** Call after a local edit: syncs shortly after the user pauses. */
-  schedulePush(delayMs = 2000): void {
+  schedulePush(delayMs = 700): void {
     void this.refreshPending();
     clearTimeout(this.pushTimer);
     this.pushTimer = setTimeout(() => void this.sync(), delayMs);
@@ -117,7 +121,10 @@ export class SyncEngine {
 
   /** One full cycle: pull changes from Drive, push local changes, then download any pages still missing. */
   sync(): Promise<void> {
-    return this.enqueue(async () => {
+    // Many triggers (timer, focus, edits) can fire together: one waiting cycle covers them all.
+    if (this.waiting) return this.waiting;
+    const run = this.enqueue(async () => {
+      this.waiting = null;
       this.set({ state: 'syncing' });
       try {
         await this.pull();
@@ -130,6 +137,8 @@ export class SyncEngine {
       }
       void this.hydrate();
     });
+    this.waiting = run;
+    return run;
   }
 
   private handleError(e: unknown): void {
@@ -277,7 +286,7 @@ export class SyncEngine {
     if (!existing) {
       await this.db.nodes.put({
         id: f.id, kind: 'page', parentId, name, meta: { title: name },
-        loaded: false, remoteVersion: f.version, remoteName: name,
+        loaded: false, remoteVersion: f.version, remoteName: name, remoteParentId: parentId,
       });
       return;
     }
@@ -287,7 +296,7 @@ export class SyncEngine {
       await this.conflictCopy(existing, f);
       return;
     }
-    await this.db.nodes.put({ ...existing, parentId, name, remoteVersion: f.version, remoteName: name, loaded: false });
+    await this.db.nodes.put({ ...existing, parentId, name, remoteVersion: f.version, remoteName: name, remoteParentId: parentId, loaded: false });
   }
 
   /** Both sides changed the page: keep Drive's version in place and save ours as a separate "(conflict …)" page. */
@@ -307,7 +316,7 @@ export class SyncEngine {
         // Drive's version wins everywhere, including which section it lives in (ours moved with the copy).
         ...existing, parentId: remote.parents?.[0] ?? existing.parentId,
         name: stripExt(remote.name), remoteVersion: remote.version, remoteName: stripExt(remote.name),
-        dirty: undefined, loaded: false,
+        remoteParentId: remote.parents?.[0] ?? existing.parentId, dirty: undefined, loaded: false,
       });
     });
     this.notice(`"${existing.meta?.title ?? existing.name}" was edited here and elsewhere. Your version was saved as "${title}".`);
@@ -429,39 +438,49 @@ export class SyncEngine {
 
   private async pushPageUpdates(): Promise<void> {
     const todo = await this.db.nodes.filter((n) => n.kind === 'page' && n.dirty === 'update' && !isLocalId(n.parentId)).toArray();
-    for (const n of todo) {
-      const bodyRec = await this.db.bodies.get(n.id);
-      const body = bodyRec?.body ?? '';
-      const content = serializePage(n.meta ?? {}, body);
+    await pool(todo, 4, (n) => this.pushOnePage(n));
+  }
 
+  private async pushOnePage(n: NodeRec): Promise<void> {
+    const body = (await this.db.bodies.get(n.id))?.body ?? '';
+    const content = serializePage(n.meta ?? {}, body);
+    const recreate = () => this.db.replaceId(n.id, localId(), { dirty: 'create', remoteVersion: undefined, remoteName: undefined, remoteParentId: undefined });
+
+    // Plain edit (same folder, same name): sync() has just pulled, so Drive's version is known to match and a
+    // single upload is enough. Anything else (a move or rename, or a page from an older database) checks first.
+    const plain = !!n.remoteParentId && n.remoteParentId === n.parentId && n.name === n.remoteName;
+    let from = n.remoteParentId;
+    let f: DriveFile;
+    if (plain) {
+      try {
+        f = await this.drive.updateTextFile(n.id, content);
+      } catch (e) {
+        if (e instanceof DriveError && e.status === 404) return void (await recreate());
+        throw e;
+      }
+    } else {
       let remote: DriveFile | undefined;
       try {
         remote = await this.drive.getFile(n.id);
       } catch (e) {
         if (!(e instanceof DriveError && e.status === 404)) throw e;
       }
-      if (!remote || remote.trashed) {
-        await this.db.replaceId(n.id, localId(), { dirty: 'create', remoteVersion: undefined, remoteName: undefined });
-        continue;
-      }
-      if (remote.version !== n.remoteVersion) {
-        await this.conflictCopy(n, remote);
-        continue;
-      }
-      let f = await this.drive.updateTextFile(n.id, content);
-      const from = remote.parents?.[0];
+      if (!remote || remote.trashed) return void (await recreate());
+      if (remote.version !== n.remoteVersion) return void (await this.conflictCopy(n, remote));
+      from = remote.parents?.[0];
+      f = await this.drive.updateTextFile(n.id, content);
       if (from && from !== n.parentId) {
         f = await this.drive.move(n.id, from, n.parentId);
         await this.moveAttachments(n.meta?.id, from, n.parentId);
       }
       if (n.name !== n.remoteName) f = await this.drive.rename(n.id, `${n.name}.md`);
-
-      const cur = await this.db.nodes.get(n.id);
-      if (!cur) continue;
-      const curBody = (await this.db.bodies.get(n.id))?.body ?? '';
-      const edited = cur.meta?.modified !== n.meta?.modified || cur.name !== n.name || curBody !== body;
-      await this.db.nodes.put({ ...cur, remoteVersion: f.version, remoteName: n.name, dirty: edited ? 'update' : undefined });
     }
+
+    const cur = await this.db.nodes.get(n.id);
+    if (!cur) return;
+    const curBody = (await this.db.bodies.get(n.id))?.body ?? '';
+    const edited = cur.meta?.modified !== n.meta?.modified || cur.name !== n.name || curBody !== body;
+    await this.db.nodes.put({ ...cur, remoteVersion: f.version, remoteName: n.name, remoteParentId: n.parentId, dirty: edited ? 'update' : undefined });
   }
 
   /** A moved page takes its `_attachments/<page id>` folder along to the new section. */
@@ -481,7 +500,7 @@ export class SyncEngine {
     await pool(todo, 4, async (n) => {
       const body = (await this.db.bodies.get(n.id))?.body ?? '';
       const f = await this.drive.createTextFile(n.parentId, `${n.name}.md`, serializePage(n.meta ?? {}, body));
-      await this.db.replaceId(n.id, f.id, { dirty: undefined, remoteVersion: f.version, remoteName: n.name });
+      await this.db.replaceId(n.id, f.id, { dirty: undefined, remoteVersion: f.version, remoteName: n.name, remoteParentId: n.parentId });
       // The user may have kept typing while the upload was in flight: if so, that text still has to be sent.
       const cur = await this.db.nodes.get(f.id);
       const curBody = (await this.db.bodies.get(f.id))?.body ?? '';

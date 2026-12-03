@@ -25,6 +25,8 @@ export interface NodeRec {
   // Sync state
   remoteVersion?: string;
   remoteName?: string;
+  /** The folder Drive last told us the page is in; lets a plain edit skip the pre-upload lookup. */
+  remoteParentId?: string;
   dirty?: 'create' | 'update' | 'trash';
 }
 

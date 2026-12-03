@@ -111,3 +111,8 @@
 - Indexed per page: title, folder path, tags, body, text read from attachments. Folder filter matches any ancestor (`SearchDoc.folderIds`).
 - `src/search/prefetch.ts`: once per launch (after sync settles, online) downloads documents (PDF/Office/text, not pictures) that pages link to and haven't been opened on this
   device; `indexer.ts` then reads their text. Files Drive doesn't have are retried after a day.
+
+## Sync speed
+- A plain page edit (same folder and name; `remoteParentId`/`remoteName` match) is ONE Drive request (`updateTextFile`); `sync()` pulls first so conflicts are caught there.
+  Moves/renames/older records still check with `getFile` first. Dirty pages push in a pool of 4. Push debounce 700 ms, poll every 8 s while visible, sync on focus/online,
+  and triggers coalesce into one waiting cycle (`SyncEngine.waiting`).
