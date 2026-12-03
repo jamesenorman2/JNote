@@ -304,7 +304,9 @@ export class SyncEngine {
       await this.db.nodes.put(copy);
       await this.db.bodies.put({ id: copy.id, body: body?.body ?? '', rev: 1 });
       await this.db.nodes.put({
-        ...existing, name: stripExt(remote.name), remoteVersion: remote.version, remoteName: stripExt(remote.name),
+        // Drive's version wins everywhere, including which section it lives in (ours moved with the copy).
+        ...existing, parentId: remote.parents?.[0] ?? existing.parentId,
+        name: stripExt(remote.name), remoteVersion: remote.version, remoteName: stripExt(remote.name),
         dirty: undefined, loaded: false,
       });
     });

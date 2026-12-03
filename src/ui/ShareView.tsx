@@ -5,12 +5,12 @@ import type { ShareItem } from '../store/share';
 import { dialogs } from './dialogs';
 
 export function ShareView({ ws, title, what, collect, onClose }: {
-  ws: Workspace; title: string; what: 'page' | 'section'; collect: () => Promise<PrintablePage[]>; onClose: () => void;
+  ws: Workspace; title: string; what: 'page' | 'section'; collect: () => Promise<{ pages: PrintablePage[]; missing: number }>; onClose: () => void;
 }) {
   const [items, setItems] = useState<ShareItem[]>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const [made, setMade] = useState<{ item: ShareItem; skipped: string[] }>();
+  const [made, setMade] = useState<{ item: ShareItem; skipped: string[]; missing: number }>();
   const [copied, setCopied] = useState(false);
 
   const load = useCallback(async () => {
@@ -25,8 +25,9 @@ export function ShareView({ ws, title, what, collect, onClose }: {
   async function create() {
     setBusy(true); setError(undefined); setMade(undefined); setCopied(false);
     try {
-      const pages = await collect();
-      setMade(await ws.share.create(title, pages, (path, sectionId) => ws.attachments.get(path, sectionId)));
+      const { pages, missing } = await collect();
+      const r = await ws.share.create(title, pages, (path, sectionId) => ws.attachments.get(path, sectionId));
+      setMade({ ...r, missing });
       await load();
     } catch (e) {
       setError(navigator.onLine ? (e as Error).message : 'Sharing uses Drive, so it needs a connection.');
@@ -72,6 +73,7 @@ export function ShareView({ ws, title, what, collect, onClose }: {
           <strong>Link ready</strong>
           <p><a href={made.item.link} target="_blank" rel="noreferrer">{made.item.link}</a></p>
           <div className="row"><button onClick={() => void copy(made.item.link)}>{copied ? 'Copied' : 'Copy link'}</button></div>
+          {made.missing > 0 && <p className="error">{made.missing} page(s) had not finished downloading to this device, so they are NOT in the shared copy. Wait for “Synced”, then share again.</p>}
           {made.skipped.length > 0 && <p className="muted">Not included (too large or not available on this device): {made.skipped.join(', ')}</p>}
         </div>
       )}

@@ -104,7 +104,8 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   }, []);
 
   const selectedPageRow = r.pages.find((p) => p.node.id === r.page?.id);
-  const ask = (label: string, initial = '', ok = 'OK') => dialogs.ask(label, initial, ok);
+  /** A required line of text: cancelling or leaving it empty both mean "do nothing". */
+  const ask = async (label: string, initial = '', ok = 'OK') => (await dialogs.ask(label, initial, ok)) || null;
 
   async function addNotebook() {
     const name = await ask('Name the new notebook', '', 'Create');
@@ -148,21 +149,23 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   }
 
   /** The pages of the current page or section, in order, ready to print or share. */
-  async function collect(scope: 'page' | 'section'): Promise<PrintablePage[]> {
+  async function collect(scope: 'page' | 'section'): Promise<{ pages: PrintablePage[]; missing: number }> {
     const rows = scope === 'page' ? r.pages.filter((p) => p.node.id === r.page?.id) : r.pages;
     const out: PrintablePage[] = [];
+    let missing = 0;
     for (const { node, level } of rows) {
       const body = (await ws.db.bodies.get(node.id))?.body;
-      if (body === undefined) continue; // not downloaded yet
+      if (body === undefined) { missing++; continue; } // not downloaded yet
       out.push({ title: node.meta?.title ?? node.name, tags: node.meta?.tags ?? [], body, sectionId: node.parentId, level });
     }
-    return out;
+    return { pages: out, missing };
   }
 
   /** Print one page, or every page of the section in order. */
   async function print(scope: 'page' | 'section') {
-    const out = await collect(scope);
+    const { pages: out, missing } = await collect(scope);
     if (!out.length) return dialogs.notify('Nothing to print yet. The pages may still be downloading.');
+    if (missing && !(await dialogs.confirm(`${missing} page(s) have not finished downloading and will be left out. Print the rest?`, { okLabel: 'Print' }))) return;
     await printPages(out, (path, sectionId) => ws.attachments.get(path, sectionId));
   }
 
@@ -283,7 +286,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         </div>
       )}
 
-      {!r.notebook ? (
+      {!r.notebook || (r.notebooks.every((n) => n.name === 'Inbox' || n.name === 'Daily') && r.tabs.length === 0) ? (
         <main className="empty">
           <h2>Welcome to JNote</h2>
           {status.state === 'syncing' || status.loading ? (
@@ -325,7 +328,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
                     e.preventDefault();
                     const id = drag?.id;
                     setDrag(undefined);
-                    if (id) void ws.repo.movePage(id, t.node.id).then(() => openPage(id));
+                    if (id) void ws.repo.movePage(id, t.node.id).then(() => openPage(id)).catch((err: Error) => dialogs.notify(err.message));
                   }}
                   onClick={() =>
                     t.role === 'group'
@@ -376,7 +379,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
                     }}
                     onDrop={(e) => {
                       e.preventDefault();
-                      if (drag?.over) void ws.repo.placePage(drag.id, drag.over.id, drag.over.pos);
+                      if (drag?.over) void ws.repo.placePage(drag.id, drag.over.id, drag.over.pos).catch((err: Error) => dialogs.notify(err.message));
                       setDrag(undefined);
                     }}
                     className={drag?.over?.id === node.id ? `drop-${drag.over.pos}` : undefined}

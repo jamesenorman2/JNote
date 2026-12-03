@@ -12,9 +12,9 @@ const publish = () => listener?.(queue[0] ?? null);
 const enqueue = (r: DialogRequest) => { queue.push(r); publish(); };
 
 export const dialogs = {
-  /** Ask for a line of text. Resolves to the trimmed text, or null if cancelled or left empty. */
+  /** Ask for a line of text. Resolves to the trimmed text (possibly empty), or null if the person cancelled. */
   ask: (message: string, initial = '', okLabel = 'OK') =>
-    new Promise<string | null>((resolve) => enqueue({ kind: 'ask', message, initial, okLabel, resolve: (v) => resolve(v?.trim() ? v.trim() : null) })),
+    new Promise<string | null>((resolve) => enqueue({ kind: 'ask', message, initial, okLabel, resolve: (v) => resolve(v === null ? null : v.trim()) })),
   confirm: (message: string, opts: { okLabel?: string; danger?: boolean } = {}) =>
     new Promise<boolean>((resolve) => enqueue({ kind: 'confirm', message, okLabel: opts.okLabel ?? 'OK', danger: !!opts.danger, resolve })),
   notify: (message: string) => new Promise<void>((resolve) => enqueue({ kind: 'notify', message, resolve })),

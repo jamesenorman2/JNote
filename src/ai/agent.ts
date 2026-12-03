@@ -153,7 +153,7 @@ export async function askNotes(opts: {
   for (let turn = 0; ; turn++) {
     if (turn >= maxTurns) { stopped = 'turns'; break; }
     onStatus?.(turn === 0 ? 'Thinking…' : 'Reading your notes…');
-    const res = await send({ system: systemPrompt(), messages, tools: TOOLS, max_tokens: 4000 }, signal);
+    const res = await send({ system: systemPrompt(), messages, tools: TOOLS, max_tokens: 8000 }, signal);
     // Keep Claude's reply exactly as returned (including any thinking blocks) so the conversation stays valid.
     messages.push({ role: 'assistant', content: res.content as Anthropic.ContentBlockParam[] });
     if (res.stop_reason === 'refusal') { stopped = 'refusal'; answer = textOf(res); break; }

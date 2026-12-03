@@ -65,7 +65,7 @@ export async function runTransform(opts: {
   if (!body.trim() && kind !== 'tags') return { kind, note: 'This page is empty.', warnings: [] };
   const known = (opts.knownTags ?? []).slice(0, 80).join(', ');
   const user = `${PROMPTS[kind]}\n\n${COMMON}${kind === 'tags' ? `\nExisting tags in this notebook: ${known || '(none)'}\nTags already on the page: ${tags.join(', ') || '(none)'}` : ''}\n\nTitle: ${title}\n\n<page>\n${body}\n</page>`;
-  const res = await send({ messages: [{ role: 'user', content: user }], max_tokens: kind === 'tidy' ? 8000 : 1500, effort: kind === 'tidy' ? 'medium' : 'low' }, signal);
+  const res = await send({ messages: [{ role: 'user', content: user }], max_tokens: kind === 'tidy' ? 8000 : 3000, effort: kind === 'tidy' ? 'medium' : 'low' }, signal);
   if (res.stop_reason === 'refusal') return { kind, note: 'Claude declined to work on this page.', warnings: [] };
   const warnings: string[] = [];
   if (res.stop_reason === 'max_tokens') return { kind, note: 'The page is too long to process in one go; nothing was changed.', warnings };

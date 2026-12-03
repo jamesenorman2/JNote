@@ -18,13 +18,17 @@ describe('in-app dialogs', () => {
     expect(cur).toBeNull();
     off();
   });
-  it('an empty or cancelled answer is null', async () => {
+  it('cancelling is null, but an empty answer is an empty string (they mean different things)', async () => {
     let cur: DialogRequest | null = null;
     const off = subscribeDialogs((c) => (cur = c));
-    const a = dialogs.ask('Name?');
+    const empty = dialogs.ask('Name?');
     (cur as unknown as Extract<DialogRequest, { kind: 'ask' }>).resolve('   ');
     finishDialog();
-    expect(await a).toBeNull();
+    expect(await empty).toBe('');
+    const cancelled = dialogs.ask('Name?');
+    (cur as unknown as Extract<DialogRequest, { kind: 'ask' }>).resolve(null);
+    finishDialog();
+    expect(await cancelled).toBeNull();
     off();
   });
 });

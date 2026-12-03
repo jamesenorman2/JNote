@@ -52,7 +52,7 @@ export function AskView({ ws, session, onOpen, onClose }: { ws: Workspace; sessi
       history.current = r.messages;
       seen.current = r.seen;
       update({
-        answer: r.answer, seen: r.seen, proposals: r.proposals.map((p) => ({ p, state: 'pending' as const })),
+        answer: r.answer || (r.proposals.length ? 'I have proposed changes below.' : 'Claude did not return an answer. Try asking again.'), seen: r.seen, proposals: r.proposals.map((p) => ({ p, state: 'pending' as const })),
         note: r.stopped === 'turns' ? 'I stopped searching because it was taking too many steps. Ask again more specifically.' : r.stopped === 'length' ? 'The answer was cut short.' : r.stopped === 'refusal' ? 'Claude declined to answer that.' : undefined,
       });
     } catch (e) {

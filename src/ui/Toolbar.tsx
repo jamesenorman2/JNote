@@ -25,8 +25,9 @@ const BUTTONS: Btn[] = [
     run: (e) => {
       const prev = e.getAttributes('link').href as string | undefined;
       void dialogs.ask(prev ? 'Link address (clear it to remove the link)' : 'Link address', prev ?? 'https://', 'Set link').then((href) => {
-        if (href === null) return prev ? e.chain().focus().extendMarkRange('link').unsetLink().run() : undefined;
-        e.chain().focus().extendMarkRange('link').setLink({ href }).run();
+        if (href === null) return; // cancelled: leave the link as it was
+        if (href === '') e.chain().focus().extendMarkRange('link').unsetLink().run();
+        else e.chain().focus().extendMarkRange('link').setLink({ href }).run();
       });
     },
     active: (e) => e.isActive('link'),
