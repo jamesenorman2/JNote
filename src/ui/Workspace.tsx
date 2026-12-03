@@ -9,6 +9,7 @@ import { ImportView } from './ImportView';
 import { FindView } from './FindView';
 import { BinView } from './BinView';
 import { HistoryView } from './HistoryView';
+import { printPages, type PrintablePage } from '../export/print';
 
 const NAV_KEY = 'jnote.nav';
 
@@ -118,6 +119,19 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     setFind(null);
   }
 
+  /** Print one page, or every page of the section in order. */
+  async function print(scope: 'page' | 'section') {
+    const rows = scope === 'page' ? r.pages.filter((p) => p.node.id === r.page?.id) : r.pages;
+    const out: PrintablePage[] = [];
+    for (const { node, level } of rows) {
+      const body = (await ws.db.bodies.get(node.id))?.body;
+      if (body === undefined) continue; // not downloaded yet
+      out.push({ title: node.meta?.title ?? node.name, tags: node.meta?.tags ?? [], body, sectionId: node.parentId, level });
+    }
+    if (!out.length) return alert('Nothing to print yet. The pages may still be downloading.');
+    await printPages(out, (path, sectionId) => ws.attachments.get(path, sectionId));
+  }
+
   if (!nodes) return <div className="shell"><p className="muted pad">Opening your notes…</p></div>;
 
   const pageActions = (action: 'up' | 'down' | 'indent' | 'outdent') => r.page && ws.repo.reorderPage(r.page.id, action);
@@ -221,6 +235,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
             {r.section && !r.tabs.find((t) => t.node.id === r.section!.id)?.loose && (
               <>
                 <button className="tab add" title="Rename section" onClick={() => rename(r.section!.id, r.section!.name)}>✎︎</button>
+                <button className="tab add" title="Print section (choose Save as PDF for a PDF)" onClick={() => void print('section')}>🖨 Section</button>
                 <button className="tab add" title="Delete section" onClick={() => remove(r.section!.id, 'section', r.section!.name)}>✕</button>
               </>
             )}
@@ -236,6 +251,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
                   <button title="Move down" onClick={() => pageActions('down')}>↓</button>
                   <button title="Make subpage" onClick={() => pageActions('indent')}>⇥</button>
                   <button title="Promote to page" onClick={() => pageActions('outdent')}>⇤</button>
+                  <button title="Print or save as PDF" onClick={() => void print('page')}>🖨</button>
                   <button title="Page history" onClick={() => setHistoryFor(r.page!.id)}>🕘</button>
                   <button title="Delete page" onClick={() => remove(r.page!.id, 'page', r.page!.meta?.title ?? r.page!.name)}>✕</button>
                 </div>

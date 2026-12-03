@@ -139,3 +139,20 @@ input[type='checkbox'] { accent-color: var(--fg); }
 .import .tabsrow .on { text-decoration: underline; font-weight: 700; }
 .binrow { display: flex; justify-content: space-between; gap: 1rem; align-items: center; border-bottom: 1px solid var(--fg); padding: .6rem 0; }
 .import .hit.on { font-weight: 700; }
+
+#print-root { display: none; }
+@media print {
+  body > #root { display: none !important; }
+  html, body { background: #fff !important; color: #000 !important; }
+  #print-root { display: block; color: #000; background: #fff; font: 12pt/1.5 system-ui, sans-serif; }
+  #print-root .print-page { break-before: page; }
+  #print-root .print-page.first { break-before: auto; }
+  #print-root .print-title { font-size: 20pt; margin: 0 0 .3em; }
+  #print-root .print-title.lvl1 { font-size: 16pt; }
+  #print-root .print-title.lvl2 { font-size: 14pt; }
+  #print-root .print-tags { margin: 0 0 1em; font-size: 10pt; }
+  #print-root img { max-width: 100%; break-inside: avoid; }
+  #print-root table { border-collapse: collapse; }
+  #print-root td, #print-root th { border: 1px solid #000; padding: .25em .5em; }
+  #print-root pre { white-space: pre-wrap; border: 1px solid #000; padding: .5em; }
+}
