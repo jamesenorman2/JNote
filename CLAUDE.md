@@ -74,8 +74,13 @@
 
 ## UX pass (after phase 7)
 - Header: Today, Search, Ask + a labelled **More** menu (`src/ui/Menu.tsx`); phone header stays on one row and menus become full-width sheets.
-- Page actions live in a bar above the editor (AI, Share, Page menu); section actions in the tab bar's Section menu. No icon-only or coloured-emoji controls (pure black and white).
+- Page actions live in a bar above the editor (AI, Share, Page menu); section actions in the tab bar's Section menu. No icon-only or coloured-emoji controls (labelled text buttons).
 - New pages focus and select the title; empty notebook/section states have a primary button; the first real notebook opens by default (not Inbox/Daily).
 - No native `prompt()`/`confirm()`/`alert()`: use `dialogs.ask/confirm/notify` (`src/ui/dialogs.ts`, rendered by `DialogHost` in `main.tsx`).
 - Drag and drop (desktop mouse): drag a page row to reorder (`Repo.placePage`, `moveTo` in `model/order.ts`), or onto a section tab to move it. The Page menu does the same on touch screens.
 
+## Theme (dark redesign)
+- The app is always dark (supersedes the earlier pure black-and-white rule). All colours are CSS tokens at the top of `src/ui/styles.css`
+  (`--bg` < `--panel` < `--raised`, `--line`, `--fg`, `--muted`, one `--accent`, semantic `--danger/--ok/--warn`). Components use tokens only; never hard-code colours.
+- Primary actions are accent-filled, secondary are raised-surface buttons, `ghost` is borderless with a hover tint. Printing stays black on white (`@media print`).
+- PWA `theme_color` / `background_color` (vite.config.ts) and `<meta name="theme-color">` match the panel/background colours.

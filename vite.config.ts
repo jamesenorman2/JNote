@@ -12,8 +12,8 @@ export default defineConfig({
         name: 'JNote',
         short_name: 'JNote',
         description: 'Personal notebook stored in Google Drive',
-        theme_color: '#000000',
-        background_color: '#ffffff',
+        theme_color: '#14171e',
+        background_color: '#0e1015',
         display: 'standalone',
         start_url: '/',
         // Android: JNote appears in the Share sheet and receives the shared link/text.
