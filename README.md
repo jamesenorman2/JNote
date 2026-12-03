@@ -3,7 +3,7 @@
 A personal OneNote replacement: an installable web app (PC, phone, tablet) that stores every note as
 Markdown in Google Drive under `0 - Ai Brain/JNote`. See [docs/BRIEF.md](docs/BRIEF.md) for the full brief.
 
-**Status:** Phase 0 (sign-in, Drive folder setup, folder listing).
+**Status:** Phase 0 (sign-in, Drive folder setup, folder listing). Live at https://jnote-omega.vercel.app
 
 ## Develop
 ```bash
