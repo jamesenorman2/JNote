@@ -120,3 +120,4 @@
 ## UpNote-style sidebar
 - Library pane: **Pinned** (`pinned: true` in page front matter, `Repo.setPagePinned`, Page menu "Pin to top"), **Recent** (last pages opened on this device, localStorage `jnote.recent`),
   then the library tree with Collapse all / Expand all; top-level notebooks are styled bolder (`.folder-row.top`). Alt+N = new page (Ctrl+N is the browser's), Ctrl+K = search.
+- Roadmap and OneNote/UpNote comparison: `docs/ROADMAP.md`.
