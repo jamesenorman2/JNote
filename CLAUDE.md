@@ -84,3 +84,8 @@
   (`--bg` < `--panel` < `--raised`, `--line`, `--fg`, `--muted`, one `--accent`, semantic `--danger/--ok/--warn`). Components use tokens only; never hard-code colours.
 - Primary actions are accent-filled, secondary are raised-surface buttons, `ghost` is borderless with a hover tint. Printing stays black on white (`@media print`).
 - PWA `theme_color` / `background_color` (vite.config.ts) and `<meta name="theme-color">` match the panel/background colours.
+
+## Sign-in persistence
+- `GoogleAuth` (token model) keeps the access token in localStorage (`jnote.token`, ~1h) so a refresh doesn't need Google again; cleared on sign-out.
+- Once it expires, a new token needs Google's popup, which browsers only allow from a click/key press: `WorkspaceView` retries on the first
+  interaction while sync status is `auth`. Truly silent renewal would need the auth-code flow with a refresh token via a Vercel function (needs a client secret; not built).

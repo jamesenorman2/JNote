@@ -61,6 +61,25 @@ function SyncBadge({ status, onSignIn }: { status: SyncStatus; onSignIn: () => v
 
 export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; session: Session; onSignOut: () => void }) {
   const status = useSyncStatus(ws);
+  useEffect(() => session.auth.preload(), [session]);
+  // A silent token refresh needs a popup, which the browser only allows from a click or key press:
+  // when sync is waiting for sign-in, the next interaction anywhere retries it, so no badge click is needed.
+  const needsAuth = status.state === 'auth';
+  useEffect(() => {
+    if (!needsAuth) return;
+    let tried = false;
+    const retry = () => {
+      if (tried) return;
+      tried = true;
+      session.auth.signIn().then(() => ws.engine.sync()).catch(() => {});
+    };
+    window.addEventListener('pointerdown', retry, { once: true, capture: true });
+    window.addEventListener('keydown', retry, { once: true, capture: true });
+    return () => {
+      window.removeEventListener('pointerdown', retry, true);
+      window.removeEventListener('keydown', retry, true);
+    };
+  }, [needsAuth, session, ws]);
   const nodes = useLiveQuery(() => ws.db.nodes.toArray(), [ws]);
   const [nav, setNav] = useState<Nav>(loadNav);
   const [importing, setImporting] = useState(false);

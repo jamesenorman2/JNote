@@ -8,6 +8,7 @@ export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
 
 const GSI_SRC = 'https://accounts.google.com/gsi/client';
 const SIGNED_IN_HINT = 'jnote.signedIn';
+const TOKEN_KEY = 'jnote.token';
 
 interface TokenResponse {
   access_token?: string;
@@ -61,7 +62,21 @@ export class GoogleAuth {
   private expiresAt = 0;
   private pending: { resolve: (t: string) => void; reject: (e: Error) => void } | null = null;
 
-  constructor(private readonly clientId: string) {}
+  constructor(private readonly clientId: string) {
+    // Survive a page refresh: Google only issues a new token through a popup, which browsers block without a click.
+    try {
+      const saved = JSON.parse(localStorage.getItem(TOKEN_KEY) ?? 'null') as { t?: string; exp?: number } | null;
+      if (saved?.t && typeof saved.exp === 'number' && saved.exp > Date.now()) {
+        this.token = saved.t;
+        this.expiresAt = saved.exp;
+      }
+    } catch { /* ignore a corrupt entry */ }
+  }
+
+  /** Load Google's script ahead of time so a later sign-in can open its popup straight from a click. */
+  preload(): void {
+    void this.ensureClient().catch(() => {});
+  }
 
   /** True if the user signed in on this device before (used to show "Continue" rather than "Sign in"). */
   get hasSignedInBefore(): boolean {
@@ -85,6 +100,7 @@ export class GoogleAuth {
         this.token = r.access_token;
         this.expiresAt = Date.now() + (r.expires_in ?? 3600) * 1000;
         localStorage.setItem(SIGNED_IN_HINT, '1');
+        localStorage.setItem(TOKEN_KEY, JSON.stringify({ t: this.token, exp: this.expiresAt }));
         p.resolve(r.access_token);
       },
       error_callback: (e) => {
@@ -121,5 +137,6 @@ export class GoogleAuth {
     this.token = null;
     this.expiresAt = 0;
     localStorage.removeItem(SIGNED_IN_HINT);
+    localStorage.removeItem(TOKEN_KEY);
   }
 }
