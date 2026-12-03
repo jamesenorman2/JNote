@@ -31,6 +31,7 @@ npm run build
 - `src/sync/engine.ts`: pull (Drive changes feed) and push (local changes), conflict copies, background download
 - `src/ui/`: React UI (`Workspace`, `PageEditor`, `Toolbar`)
 - `src/test/fakeDrive.ts`: in-memory Drive used by the sync tests
+- `api/claude.ts`: the one server function (Claude proxy). `src/ai/`: the AI features
 - `docs/`: brief and setup guides
 
 ## Importing from OneNote
@@ -43,4 +44,6 @@ See `docs/IMPORT-ONENOTE.md`.
 - **Print** (printer buttons): print a page or section; choose "Save as PDF" in the print dialog for a PDF.
 - **Capture** (header button): bookmarklet, phone share sheet and Gmail label send things to the **Inbox**; use ⇄ to file a page elsewhere.
 - **Today** opens (or creates) today's daily note.
+- **Ask** (header button): ask questions about your notes; answers link the pages used, and Claude can propose edits or new pages for you to accept. Setup in `docs/SETUP-AI.md`.
+- **✨ on a page**: tidy up, summarise, pull out action items, suggest tags; you see the change before applying it.
 - **Canvas**: "Flow ⇄ Canvas" turns a page into free-placed text boxes you can drag and resize.

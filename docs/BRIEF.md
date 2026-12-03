@@ -219,3 +219,12 @@ Tooling for the migration is built (backup switch, rate-limit retry, reconciliat
 - Canvas boxes hold text, tables, lists and pictures; pictures inside a box are inline in that box (no free-floating images). Ink is not supported. On narrow screens a canvas page is shown as a stack of boxes.
 - Capture all arrives in `Inbox/`: web (bookmarklet, Android share sheet, iOS Shortcut via the same `/capture` link) and email (Gmail Apps Script, labelled threads, attachments saved beside the page). Pages are filed with the new Move button.
 - Daily notes: the Today button creates `Daily/YYYY/MM/YYYY-MM-DD.md` from a small template.
+
+## Phase 6 notes (as built)
+- **One server function, `api/claude.ts`:** a proxy to the Claude Messages API. It accepts only a Google token belonging to `ALLOWED_EMAIL` (checked by asking Drive who the token belongs to, so no extra Google permission is needed), picks the model itself (`CLAUDE_MODEL`, default `claude-opus-5-5`), caps request size and `max_tokens`, and allows only plain custom tools. It fails closed when the variables are missing. Setup: `docs/SETUP-AI.md`.
+- **The agent loop runs in the browser** against the local database (`src/ai/agent.ts`), so it works on unsynced pages and the server holds no notes. Tools: `search_notes` (the same MiniSearch index as Find, including attachment text), `read_page`, `list_sections`, `propose_edit`, `propose_new_page`.
+- **Citations are checked:** Claude cites pages as `[title](jnote:<page id>)`. Only pages the tools actually returned in that conversation become links; any other citation is shown as plain text.
+- **AI never writes by itself.** Edits and new pages are proposals shown as a before/after diff; Accept writes them as ordinary edits (so Drive history can undo them). An edit is refused if the page changed after it was proposed.
+- **Page AI (✨):** tidy up, summarise (a `## Summary` section at the top), action items (a `## Action items` task list at the bottom), suggest tags. Each shows a diff or tag change to apply or discard. Canvas pages only get tag suggestions.
+- Not built: streaming answers (each model call waits for the whole reply, limit 60 s), server-side refusal fallbacks (a refusal is reported as such), embeddings (search is keyword plus Drive full text), and AI on the phone-share Capture flow.
+

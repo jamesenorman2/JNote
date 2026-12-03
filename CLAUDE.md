@@ -55,3 +55,15 @@
 
 ## Commands
 - `npm run dev` / `npm test` / `npm run build`
+
+## Phase 6 (AI)
+- `api/claude.ts` (+ `api/_proxy.ts`, tested in `api/proxy.test.ts`): Vercel function, a locked-down proxy to Anthropic via `@anthropic-ai/sdk`.
+  Env vars (set by James in Vercel, never in chat or in the repo): `ANTHROPIC_API_KEY`, `ALLOWED_EMAIL`, optional `CLAUDE_MODEL`. See `docs/SETUP-AI.md`.
+  The browser sends its Google token; the function verifies it via Drive `about` and matches the email. The model is chosen server-side.
+- `src/ai/`: `notes.ts` (`LocalNotes`: search/read/sections over a DB snapshot, ids are the page's permanent `meta.id`), `agent.ts` (tools, `askNotes` loop,
+  `parseAnswer` only links pages Claude actually saw), `transform.ts` (tidy/summary/actions/tags), `diff.ts`, `apply.ts` (accepts a proposal; refuses if the page changed), `claude.ts` (`makeSend`).
+- Keep the assistant's reply content verbatim when continuing a conversation (thinking blocks must be passed back unchanged); send all tool results in one user message.
+  No `temperature`/`top_p`, no forced `tool_choice`, no `budget_tokens` for these models.
+- AI only proposes; UI is `src/ui/AskView.tsx` (stays mounted when closed so the chat survives) and `src/ui/AiPageView.tsx`, both showing `DiffView`.
+- The function and Claude are only exercised with fakes in tests and a stubbed `/api/claude` in the browser check; the first real call is still to be done by hand.
+

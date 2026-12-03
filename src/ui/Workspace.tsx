@@ -11,6 +11,8 @@ import { BinView } from './BinView';
 import { HistoryView } from './HistoryView';
 import { MoveDialog } from './MoveDialog';
 import { CaptureHelp } from './CaptureHelp';
+import { AskView } from './AskView';
+import { AiPageView } from './AiPageView';
 import { printPages, type PrintablePage } from '../export/print';
 import { indexAttachments } from '../search/indexer';
 
@@ -62,6 +64,9 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   const [showBin, setShowBin] = useState(false);
   const [moving, setMoving] = useState(false);
   const [showCapture, setShowCapture] = useState(false);
+  const [askOpen, setAskOpen] = useState(false);
+  const [askStarted, setAskStarted] = useState(false); // once opened it stays mounted (hidden) so the conversation survives closing
+  const [aiFor, setAiFor] = useState<string | null>(null);
   const [historyFor, setHistoryFor] = useState<string | null>(null);
   const [find, setFind] = useState<{ tab?: 'search' | 'tags' | 'todos'; tag?: string } | null>(null);
   const [mobilePane, setMobilePane] = useState<'pages' | 'editor'>('pages');
@@ -134,6 +139,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     setNav({ nb: path[0].id, trail: groups, sec: path[path.length - 2].id, page: id });
     setMobilePane('editor');
     setFind(null);
+    setAskOpen(false);
   }
 
   /** Print one page, or every page of the section in order. */
@@ -180,6 +186,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         <button className="ghost" title="Today's daily note" onClick={() => void ws.repo.openDaily().then((id) => openPage(id))}>Today</button>
         <button className="ghost" title="Search (Ctrl+K)" onClick={() => setFind({ tab: 'search' })}>Search</button>
         <button className="ghost" title="Tags and to-dos" onClick={() => setFind({ tab: 'tags' })}>Tags</button>
+        <button className="ghost" title="Ask questions about your notes" onClick={() => { setAskStarted(true); setAskOpen(true); }}>Ask</button>
         <button className="ghost" title="Deleted pages and sections" onClick={() => setShowBin(true)}>Bin</button>
         <button className="ghost" title="Capture from the web, phone or email" onClick={() => setShowCapture(true)}>Capture</button>
         <button className="ghost" onClick={() => setImporting(true)}>Import</button>
@@ -189,6 +196,18 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
       {find && (
         <div className="overlay">
           <FindView ws={ws} drive={session.drive} initialTab={find.tab} initialTag={find.tag} onOpen={(id) => void openPage(id)} onClose={() => setFind(null)} />
+        </div>
+      )}
+
+      {askStarted && (
+        <div className="overlay" hidden={!askOpen}>
+          <AskView ws={ws} session={session} onOpen={(id) => void openPage(id)} onClose={() => setAskOpen(false)} />
+        </div>
+      )}
+
+      {aiFor && (
+        <div className="overlay">
+          <AiPageView ws={ws} session={session} pageNodeId={aiFor} onClose={() => setAiFor(null)} />
         </div>
       )}
 
@@ -292,6 +311,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
                   <button title="Promote to page" onClick={() => pageActions('outdent')}>⇤</button>
                   <button title="Print or save as PDF" onClick={() => void print('page')}>🖨</button>
                   <button title="Move page to another section" onClick={() => setMoving(true)}>⇄</button>
+                  <button title="AI: tidy, summarise, action items, tags" onClick={() => setAiFor(r.page!.id)}>✨</button>
                   <button title="Page history" onClick={() => setHistoryFor(r.page!.id)}>🕘</button>
                   <button title="Delete page" onClick={() => remove(r.page!.id, 'page', r.page!.meta?.title ?? r.page!.name)}>✕</button>
                 </div>
