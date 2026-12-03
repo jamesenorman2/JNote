@@ -100,6 +100,19 @@ export class Repo {
     this.onChange();
   }
 
+  async setPageTags(pageId: string, tags: string[]): Promise<void> {
+    const id = await this.live(pageId);
+    const node = await this.db.nodes.get(id);
+    if (!node) return;
+    const clean = [...new Set(tags.map((t) => t.trim().replace(/^#+/, '').toLowerCase().replace(/\s+/g, '-')).filter(Boolean))];
+    if (JSON.stringify(clean) === JSON.stringify(node.meta?.tags ?? [])) return;
+    await this.db.nodes.put({
+      ...node, meta: { ...node.meta, tags: clean, modified: new Date().toISOString() },
+      dirty: node.dirty === 'create' ? 'create' : 'update',
+    });
+    this.onChange();
+  }
+
   /** Delete a page, section, group or notebook. Synced items go to Drive's bin, so they can be recovered there. */
   async deleteNode(nodeId: string): Promise<void> {
     const id = await this.live(nodeId);

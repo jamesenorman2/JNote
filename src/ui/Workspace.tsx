@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { Session, Workspace } from '../auth/session';
 import { resolveNav, type Nav } from '../model/nav';
-import { indexNodes } from '../model/tree';
+import { indexNodes, pathTo, roleOf } from '../model/tree';
 import type { SyncStatus } from '../sync/engine';
 import { PageEditor } from './PageEditor';
 import { ImportView } from './ImportView';
+import { FindView } from './FindView';
 
 const NAV_KEY = 'jnote.nav';
 
@@ -52,6 +53,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   const nodes = useLiveQuery(() => ws.db.nodes.toArray(), [ws]);
   const [nav, setNav] = useState<Nav>(loadNav);
   const [importing, setImporting] = useState(false);
+  const [find, setFind] = useState<{ tab?: 'search' | 'tags' | 'todos'; tag?: string } | null>(null);
   const [mobilePane, setMobilePane] = useState<'pages' | 'editor'>('pages');
 
   const aliases = useLiveQuery(() => ws.db.aliases(), [ws]);
@@ -61,6 +63,16 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   const r = useMemo(() => resolveNav(ix, current), [ix, current]);
 
   useEffect(() => localStorage.setItem(NAV_KEY, JSON.stringify(nav)), [nav]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setFind({ tab: 'search' });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const selectedPageRow = r.pages.find((p) => p.node.id === r.page?.id);
   const ask = (label: string, initial = '') => prompt(label, initial)?.trim() || null;
@@ -93,6 +105,15 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     await ws.repo.deleteNode(id);
   }
 
+  function openPage(pageNodeId: string) {
+    const path = pathTo(ix, pageNodeId);
+    if (path.length < 2) return;
+    const groups = path.slice(1, -2).filter((n) => roleOf(ix, n) === 'group').map((n) => n.id);
+    setNav({ nb: path[0].id, trail: groups, sec: path[path.length - 2].id, page: pageNodeId });
+    setMobilePane('editor');
+    setFind(null);
+  }
+
   if (!nodes) return <div className="shell"><p className="muted pad">Opening your notes…</p></div>;
 
   const pageActions = (action: 'up' | 'down' | 'indent' | 'outdent') => r.page && ws.repo.reorderPage(r.page.id, action);
@@ -121,9 +142,17 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         )}
         <span className="grow" />
         <SyncBadge status={status} onSignIn={() => session.auth.signIn().then(() => ws.engine.sync()).catch(() => {})} />
+        <button className="ghost" title="Search (Ctrl+K)" onClick={() => setFind({ tab: 'search' })}>Search</button>
+        <button className="ghost" title="Tags and to-dos" onClick={() => setFind({ tab: 'tags' })}>Tags</button>
         <button className="ghost" onClick={() => setImporting(true)}>Import</button>
         <button className="ghost" onClick={onSignOut}>Sign out</button>
       </header>
+
+      {find && (
+        <div className="overlay">
+          <FindView ws={ws} initialTab={find.tab} initialTag={find.tag} onOpen={openPage} onClose={() => setFind(null)} />
+        </div>
+      )}
 
       {importing && (
         <div className="overlay">

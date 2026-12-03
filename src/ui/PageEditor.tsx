@@ -5,6 +5,7 @@ import type { Editor } from '@tiptap/react';
 import type { Workspace } from '../auth/session';
 import { editorExtensions } from './extensions';
 import { Toolbar } from './Toolbar';
+import { TagBar } from './TagBar';
 
 export function PageEditor({ ws, pageId }: { ws: Workspace; pageId: string }) {
   const node = useLiveQuery(() => ws.db.nodes.get(pageId), [pageId]);
@@ -156,6 +157,7 @@ function EditorInner({ ws, pageId, sectionId, title: initialTitle, initialBody }
         }}
         onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), editor?.commands.focus('start'))}
       />
+      <TagBar ws={ws} pageId={pageId} />
       {editor && <Toolbar editor={editor} onFiles={insertFiles} />}
       <EditorContent editor={editor} className="editor-content" />
     </div>
