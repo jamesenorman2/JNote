@@ -113,8 +113,8 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         <button className="ghost" title="New notebook" onClick={addNotebook}>＋ Notebook</button>
         {r.notebook && (
           <>
-            <button className="ghost" title="Rename notebook" onClick={() => rename(r.notebook!.id, r.notebook!.name)}>✎</button>
-            <button className="ghost" title="Delete notebook" onClick={() => remove(r.notebook!.id, 'notebook', r.notebook!.name)}>🗑</button>
+            <button className="ghost" title="Rename notebook" onClick={() => rename(r.notebook!.id, r.notebook!.name)}>✎︎</button>
+            <button className="ghost" title="Delete notebook" onClick={() => remove(r.notebook!.id, 'notebook', r.notebook!.name)}>✕</button>
           </>
         )}
         <span className="grow" />
@@ -157,7 +157,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
                   onDoubleClick={() => !t.loose && rename(t.node.id, t.node.name)}
                   title={t.loose ? 'Pages not in a section' : t.node.name}
                 >
-                  {t.role === 'group' ? '📁 ' : ''}{t.loose ? 'Unsorted' : t.node.name}
+                  {t.role === 'group' ? '▸ ' : ''}{t.loose ? 'Unsorted' : t.node.name}
                 </button>
               );
             })}
@@ -165,8 +165,8 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
             <button className="tab add" title="New section group" onClick={() => addFolder('group')}>＋ Group</button>
             {r.section && !r.tabs.find((t) => t.node.id === r.section!.id)?.loose && (
               <>
-                <button className="tab add" title="Rename section" onClick={() => rename(r.section!.id, r.section!.name)}>✎</button>
-                <button className="tab add" title="Delete section" onClick={() => remove(r.section!.id, 'section', r.section!.name)}>🗑</button>
+                <button className="tab add" title="Rename section" onClick={() => rename(r.section!.id, r.section!.name)}>✎︎</button>
+                <button className="tab add" title="Delete section" onClick={() => remove(r.section!.id, 'section', r.section!.name)}>✕</button>
               </>
             )}
           </nav>
@@ -181,7 +181,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
                   <button title="Move down" onClick={() => pageActions('down')}>↓</button>
                   <button title="Make subpage" onClick={() => pageActions('indent')}>⇥</button>
                   <button title="Promote to page" onClick={() => pageActions('outdent')}>⇤</button>
-                  <button title="Delete page" onClick={() => remove(r.page!.id, 'page', r.page!.meta?.title ?? r.page!.name)}>🗑</button>
+                  <button title="Delete page" onClick={() => remove(r.page!.id, 'page', r.page!.meta?.title ?? r.page!.name)}>✕</button>
                 </div>
               )}
               <ul>

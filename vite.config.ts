@@ -12,7 +12,7 @@ export default defineConfig({
         name: 'JNote',
         short_name: 'JNote',
         description: 'Personal notebook stored in Google Drive',
-        theme_color: '#5b2a86',
+        theme_color: '#000000',
         background_color: '#ffffff',
         display: 'standalone',
         start_url: '/',
