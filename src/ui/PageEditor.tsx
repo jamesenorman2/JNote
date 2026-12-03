@@ -41,6 +41,11 @@ function EditorInner({ ws, pageId, sectionId, title: initialTitle, initialBody }
   sectionRef.current = sectionId;
   const editorRef = useRef<Editor | null>(null);
   const objectUrls = useRef<string[]>([]);
+  const titleBox = useRef<HTMLInputElement>(null);
+  // A brand-new page: put the cursor in the title with the placeholder name selected, so typing replaces it.
+  useEffect(() => {
+    if (initialTitle === 'Untitled page') { titleBox.current?.focus(); titleBox.current?.select(); }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Show an attached picture: from this device if we have it, else fetched from Drive. */
   const resolveAttachment = async (path: string) => {
@@ -150,6 +155,7 @@ function EditorInner({ ws, pageId, sectionId, title: initialTitle, initialBody }
   return (
     <div className="editor-pane">
       <input
+        ref={titleBox}
         className="title"
         value={title}
         placeholder="Untitled page"

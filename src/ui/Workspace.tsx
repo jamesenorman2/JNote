@@ -14,6 +14,7 @@ import { CaptureHelp } from './CaptureHelp';
 import { AskView } from './AskView';
 import { AiPageView } from './AiPageView';
 import { ShareView } from './ShareView';
+import { Menu } from './Menu';
 import { printPages, type PrintablePage } from '../export/print';
 import { indexAttachments } from '../search/indexer';
 
@@ -182,23 +183,27 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
             <option key={n.id} value={n.id}>{n.name}</option>
           ))}
         </select>
-        <button className="ghost" title="New notebook" onClick={addNotebook}>＋ Notebook</button>
-        {r.notebook && (
-          <>
-            <button className="ghost" title="Rename notebook" onClick={() => rename(r.notebook!.id, r.notebook!.name)}>✎︎</button>
-            <button className="ghost" title="Delete notebook" onClick={() => remove(r.notebook!.id, 'notebook', r.notebook!.name)}>✕</button>
-          </>
-        )}
+        <button className="ghost" title="New notebook" onClick={addNotebook}>＋<span className="long"> Notebook</span></button>
         <span className="grow" />
         <SyncBadge status={status} onSignIn={() => session.auth.signIn().then(() => ws.engine.sync()).catch(() => {})} />
-        <button className="ghost" title="Today's daily note" onClick={() => void ws.repo.openDaily().then((id) => openPage(id))}>Today</button>
-        <button className="ghost" title="Search (Ctrl+K)" onClick={() => setFind({ tab: 'search' })}>Search</button>
-        <button className="ghost" title="Tags and to-dos" onClick={() => setFind({ tab: 'tags' })}>Tags</button>
+        <button className="ghost long-phone" title="Today's daily note" onClick={() => void ws.repo.openDaily().then((id) => openPage(id))}>Today</button>
+        <button className="ghost" title="Search all pages (Ctrl+K)" onClick={() => setFind({ tab: 'search' })}>Search</button>
         <button className="ghost" title="Ask questions about your notes" onClick={() => { setAskStarted(true); setAskOpen(true); }}>Ask</button>
-        <button className="ghost" title="Deleted pages and sections" onClick={() => setShowBin(true)}>Bin</button>
-        <button className="ghost" title="Capture from the web, phone or email" onClick={() => setShowCapture(true)}>Capture</button>
-        <button className="ghost" onClick={() => setImporting(true)}>Import</button>
-        <button className="ghost" onClick={onSignOut}>Sign out</button>
+        <Menu
+          label="More"
+          items={[
+            { label: "Today's note", onClick: () => void ws.repo.openDaily().then((id) => openPage(id)) },
+            { label: 'Tags and to-dos', onClick: () => setFind({ tab: 'tags' }) },
+            { label: 'Bin (deleted items)', onClick: () => setShowBin(true) },
+            { label: 'Capture from web, phone or email', onClick: () => setShowCapture(true) },
+            { label: 'Import from OneNote', onClick: () => setImporting(true) },
+            'sep',
+            { label: 'Rename notebook', onClick: () => r.notebook && void rename(r.notebook.id, r.notebook.name), disabled: !r.notebook },
+            { label: 'Delete notebook…', danger: true, onClick: () => r.notebook && void remove(r.notebook.id, 'notebook', r.notebook.name), disabled: !r.notebook },
+            'sep',
+            { label: 'Sign out', onClick: onSignOut },
+          ]}
+        />
       </header>
 
       {find && (
@@ -279,8 +284,20 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
       {!r.notebook ? (
         <main className="empty">
           <h2>Welcome to JNote</h2>
-          <p className="muted">{status.state === 'syncing' || status.loading ? 'Reading your Drive folder…' : 'No notebooks yet. Create your first one.'}</p>
-          <button onClick={addNotebook}>Create a notebook</button>
+          {status.state === 'syncing' || status.loading ? (
+            <p className="muted">Reading your Drive folder…</p>
+          ) : (
+            <>
+              <p>Notes are organised like a paper binder:</p>
+              <ol className="steps">
+                <li><strong>Notebook</strong>, one per subject area, such as Work or Home</li>
+                <li><strong>Section</strong>, a tab inside it, such as a project</li>
+                <li><strong>Page</strong>, where you write</li>
+              </ol>
+              <button onClick={addNotebook}>Create your first notebook</button>
+              <p className="muted">Coming from OneNote? Use More ▾ then Import from OneNote.</p>
+            </>
+          )}
         </main>
       ) : (
         <>
@@ -309,35 +326,26 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
               );
             })}
             <button className="tab add" title="New section" onClick={() => addFolder('section')}>＋ Section</button>
-            <button className="tab add" title="New section group" onClick={() => addFolder('group')}>＋ Group</button>
-            {r.section && !r.tabs.find((t) => t.node.id === r.section!.id)?.loose && (
-              <>
-                <button className="tab add" title="Rename section" onClick={() => rename(r.section!.id, r.section!.name)}>✎︎</button>
-                <button className="tab add" title="Print section (choose Save as PDF for a PDF)" onClick={() => void print('section')}>🖨 Section</button>
-                <button className="tab add" title="Share a read-only copy of this section by link" onClick={() => setSharing('section')}>🔗 Section</button>
-                <button className="tab add" title="Delete section" onClick={() => remove(r.section!.id, 'section', r.section!.name)}>✕</button>
-              </>
-            )}
+            <Menu
+              label="Section"
+              className="tab add"
+              title="Rename, print, share or delete this section; or add a section group"
+              items={[
+                { label: 'New section group', onClick: () => addFolder('group') },
+                'sep',
+                { label: 'Rename section', onClick: () => r.section && void rename(r.section.id, r.section.name), disabled: !r.section || !!r.tabs.find((t) => t.node.id === r.section!.id)?.loose },
+                { label: 'Print section or save as PDF', onClick: () => void print('section'), disabled: !r.section },
+                { label: 'Share section as a link', onClick: () => setSharing('section'), disabled: !r.section },
+                'sep',
+                { label: 'Delete section…', danger: true, onClick: () => r.section && void remove(r.section.id, 'section', r.section.name), disabled: !r.section || !!r.tabs.find((t) => t.node.id === r.section!.id)?.loose },
+              ]}
+            />
           </nav>
 
           <div className={`body pane-${mobilePane}`}>
             <aside className="pages" aria-label="Pages">
-              <button className="add-page" onClick={addPage} disabled={!r.section}>＋ Add page</button>
-              {!r.section && <p className="muted pad">Create a section first, then add pages to it.</p>}
-              {r.page && selectedPageRow && (
-                <div className="page-actions" role="toolbar" aria-label="Page actions">
-                  <button title="Move up" onClick={() => pageActions('up')}>↑</button>
-                  <button title="Move down" onClick={() => pageActions('down')}>↓</button>
-                  <button title="Make subpage" onClick={() => pageActions('indent')}>⇥</button>
-                  <button title="Promote to page" onClick={() => pageActions('outdent')}>⇤</button>
-                  <button title="Print or save as PDF" onClick={() => void print('page')}>🖨</button>
-                  <button title="Move page to another section" onClick={() => setMoving(true)}>⇄</button>
-                  <button title="Share a read-only copy by link" onClick={() => setSharing('page')}>🔗</button>
-                  <button title="AI: tidy, summarise, action items, tags" onClick={() => setAiFor(r.page!.id)}>✨</button>
-                  <button title="Page history" onClick={() => setHistoryFor(r.page!.id)}>🕘</button>
-                  <button title="Delete page" onClick={() => remove(r.page!.id, 'page', r.page!.meta?.title ?? r.page!.name)}>✕</button>
-                </div>
-              )}
+              {r.section && <button className="add-page" onClick={addPage}>＋ Add page</button>}
+              {!r.section && <p className="muted pad">Pages live inside sections.</p>}
               <ul>
                 {r.pages.map(({ node, level }) => (
                   <li key={node.id}>
@@ -357,8 +365,49 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
               </ul>
             </aside>
             <main className="editor">
-              <button className="back" onClick={() => setMobilePane('pages')}>‹ Pages</button>
-              {r.page ? <PageEditor ws={ws} pageId={r.page.id} /> : <div className="editor-empty muted">{r.section ? 'No pages yet. Add one to start writing.' : 'Create a section to begin.'}</div>}
+              <div className="pagebar">
+                <button className="back" onClick={() => setMobilePane('pages')}>‹ Pages</button>
+                <span className="grow" />
+                {r.page && selectedPageRow && (
+                  <>
+                    <button className="ghost" title="AI: tidy, summarise, action items, tags" onClick={() => setAiFor(r.page!.id)}>AI</button>
+                    <button className="ghost" title="Make a read-only link to this page" onClick={() => setSharing('page')}>Share</button>
+                    <Menu
+                      label="Page"
+                      title="Order, move, print, history, delete"
+                      items={[
+                        { label: 'Move up in list', onClick: () => pageActions('up') },
+                        { label: 'Move down in list', onClick: () => pageActions('down') },
+                        { label: 'Make subpage of the page above', onClick: () => pageActions('indent') },
+                        { label: 'Promote to a full page', onClick: () => pageActions('outdent') },
+                        { label: 'Move to another section…', onClick: () => setMoving(true) },
+                        'sep',
+                        { label: 'Print or save as PDF', onClick: () => void print('page') },
+                        { label: 'Page history and restore', onClick: () => setHistoryFor(r.page!.id) },
+                        'sep',
+                        { label: 'Delete page…', danger: true, onClick: () => remove(r.page!.id, 'page', r.page!.meta?.title ?? r.page!.name) },
+                      ]}
+                    />
+                  </>
+                )}
+              </div>
+              {r.page ? (
+                <PageEditor ws={ws} pageId={r.page.id} />
+              ) : (
+                <div className="editor-empty">
+                  {r.section ? (
+                    <>
+                      <p>This section has no pages yet.</p>
+                      <button onClick={addPage}>＋ Add the first page</button>
+                    </>
+                  ) : (
+                    <>
+                      <p>This notebook has no sections yet. A section is a tab that holds pages.</p>
+                      <button onClick={() => addFolder('section')}>＋ Add a section</button>
+                    </>
+                  )}
+                </div>
+              )}
             </main>
           </div>
         </>

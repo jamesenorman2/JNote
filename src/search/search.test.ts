@@ -43,7 +43,7 @@ describe('search', () => {
     ]));
     const r = withAtt.search('boiler');
     expect(r.map((h) => h.doc.id)).toEqual(['p3']);
-    expect(r[0].snippet).toContain('📎 scan.pdf');
+    expect(r[0].snippet).toContain('Attachment scan.pdf');
     expect(r[0].snippet).toContain('boiler');
   });
   it('normalises tags and strips markdown', () => {

@@ -30,7 +30,8 @@ export interface Resolved {
 
 export function resolveNav(ix: Index, nav: Nav): Resolved {
   const nbs = notebooks(ix);
-  const notebook = nbs.find((n) => n.id === nav.nb) ?? nbs[0];
+  // With nothing chosen yet, open a real notebook rather than the Inbox or Daily ones that JNote creates itself.
+  const notebook = nbs.find((n) => n.id === nav.nb) ?? nbs.find((n) => n.name !== 'Inbox' && n.name !== 'Daily') ?? nbs[0];
   if (!notebook) return { notebooks: nbs, trail: [], tabs: [], pages: [] };
 
   const trail: NodeRec[] = [];

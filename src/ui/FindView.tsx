@@ -98,7 +98,7 @@ export function FindView({ ws, drive, initialTab = 'search', initialTag, onOpen,
             return extra.length > 0 && (
               <>
                 <p className="muted">Also found inside attachments (searched by Google Drive):</p>
-                <ul className="plain">{extra.map((r) => row(r.doc, `📎 ${r.fileName}`))}</ul>
+                <ul className="plain">{extra.map((r) => row(r.doc, `Attachment: ${r.fileName}`))}</ul>
               </>
             );
           })()}

@@ -107,7 +107,7 @@ export class SearchIndex {
       const terms = Object.keys(r.match);
       const inBody = terms.some((t) => doc.body.toLowerCase().includes(t.toLowerCase()));
       const att = !inBody && doc.attachments.find((a) => terms.some((t) => a.text.toLowerCase().includes(t.toLowerCase())));
-      return { doc, score: r.score, snippet: att ? `📎 ${att.name}: ${snippetFor(att.text, terms)}` : snippetFor(doc.body, terms) };
+      return { doc, score: r.score, snippet: att ? `Attachment ${att.name}: ${snippetFor(att.text, terms)}` : snippetFor(doc.body, terms) };
     });
   }
 }

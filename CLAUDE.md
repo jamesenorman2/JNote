@@ -72,3 +72,9 @@
 - Sharing: `Share` (`src/store/share.ts`) creates a Google Doc (`DriveApi.createConvertedDoc`) in `.jnote/shared` and `shareWithLink`; `stop` = `stopSharing` + trash. HTML built by `src/export/share.ts` (images inlined, internal links stripped).
 - Real Drive and the real desktop build are still untested by hand.
 
+## UX pass (after phase 7)
+- Header: Today, Search, Ask + a labelled **More** menu (`src/ui/Menu.tsx`); phone header stays on one row and menus become full-width sheets.
+- Page actions live in a bar above the editor (AI, Share, Page menu); section actions in the tab bar's Section menu. No icon-only or coloured-emoji controls (pure black and white).
+- New pages focus and select the title; empty notebook/section states have a primary button; the first real notebook opens by default (not Inbox/Daily).
+- Naming still uses `prompt()`; replacing it with an in-app dialog is a known follow-up.
+
