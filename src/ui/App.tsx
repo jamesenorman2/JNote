@@ -3,6 +3,8 @@ import { config } from '../config';
 import { ensureJNoteRoot } from '../drive/bootstrap';
 import { closeWorkspace, createSession, openWorkspace, savedRootId, type Session, type Workspace } from '../auth/session';
 import { WorkspaceView } from './Workspace';
+import { CaptureView } from './CaptureView';
+import { parseCapture, type CaptureParams } from '../capture/clip';
 
 export function App() {
   if (!config.googleClientId) {
@@ -26,6 +28,8 @@ function Connected({ clientId }: { clientId: string }) {
     return id ? openWorkspace(session, id) : null;
   });
   const [state, setState] = useState<{ busy: boolean; error?: string }>({ busy: false });
+  // Opened from a bookmarklet / share sheet: the clip is saved once the workspace is open.
+  const [capture, setCapture] = useState<CaptureParams | null>(() => parseCapture(location.pathname, location.search));
   const wsRef = useRef(ws);
   wsRef.current = ws;
 
@@ -72,5 +76,6 @@ function Connected({ clientId }: { clientId: string }) {
       </main>
     );
   }
+  if (capture) return <CaptureView ws={ws} capture={capture} onDone={() => { history.replaceState(null, '', '/'); setCapture(null); }} />;
   return <WorkspaceView ws={ws} session={session} onSignOut={signOut} />;
 }

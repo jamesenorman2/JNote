@@ -10,6 +10,7 @@ import { FindView } from './FindView';
 import { BinView } from './BinView';
 import { HistoryView } from './HistoryView';
 import { MoveDialog } from './MoveDialog';
+import { CaptureHelp } from './CaptureHelp';
 import { printPages, type PrintablePage } from '../export/print';
 import { indexAttachments } from '../search/indexer';
 
@@ -60,6 +61,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   const [importing, setImporting] = useState(false);
   const [showBin, setShowBin] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [showCapture, setShowCapture] = useState(false);
   const [historyFor, setHistoryFor] = useState<string | null>(null);
   const [find, setFind] = useState<{ tab?: 'search' | 'tags' | 'todos'; tag?: string } | null>(null);
   const [mobilePane, setMobilePane] = useState<'pages' | 'editor'>('pages');
@@ -122,11 +124,14 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     await ws.repo.deleteNode(id);
   }
 
-  function openPage(pageNodeId: string) {
-    const path = pathTo(ix, pageNodeId);
+  async function openPage(pageNodeId: string) {
+    // Read the folders fresh: the page may have just been created or moved, so the on-screen index can be out of date.
+    const fresh = indexNodes(await ws.db.nodes.toArray(), ws.rootId);
+    const id = await ws.db.currentId(pageNodeId);
+    const path = pathTo(fresh, id);
     if (path.length < 2) return;
-    const groups = path.slice(1, -2).filter((n) => roleOf(ix, n) === 'group').map((n) => n.id);
-    setNav({ nb: path[0].id, trail: groups, sec: path[path.length - 2].id, page: pageNodeId });
+    const groups = path.slice(1, -2).filter((n) => roleOf(fresh, n) === 'group').map((n) => n.id);
+    setNav({ nb: path[0].id, trail: groups, sec: path[path.length - 2].id, page: id });
     setMobilePane('editor');
     setFind(null);
   }
@@ -172,17 +177,24 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         )}
         <span className="grow" />
         <SyncBadge status={status} onSignIn={() => session.auth.signIn().then(() => ws.engine.sync()).catch(() => {})} />
-        <button className="ghost" title="Today's daily note" onClick={() => void ws.repo.openDaily().then(openPage)}>Today</button>
+        <button className="ghost" title="Today's daily note" onClick={() => void ws.repo.openDaily().then((id) => openPage(id))}>Today</button>
         <button className="ghost" title="Search (Ctrl+K)" onClick={() => setFind({ tab: 'search' })}>Search</button>
         <button className="ghost" title="Tags and to-dos" onClick={() => setFind({ tab: 'tags' })}>Tags</button>
         <button className="ghost" title="Deleted pages and sections" onClick={() => setShowBin(true)}>Bin</button>
+        <button className="ghost" title="Capture from the web, phone or email" onClick={() => setShowCapture(true)}>Capture</button>
         <button className="ghost" onClick={() => setImporting(true)}>Import</button>
         <button className="ghost" onClick={onSignOut}>Sign out</button>
       </header>
 
       {find && (
         <div className="overlay">
-          <FindView ws={ws} drive={session.drive} initialTab={find.tab} initialTag={find.tag} onOpen={openPage} onClose={() => setFind(null)} />
+          <FindView ws={ws} drive={session.drive} initialTab={find.tab} initialTag={find.tag} onOpen={(id) => void openPage(id)} onClose={() => setFind(null)} />
+        </div>
+      )}
+
+      {showCapture && (
+        <div className="overlay">
+          <CaptureHelp onClose={() => setShowCapture(false)} />
         </div>
       )}
 
@@ -195,7 +207,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
             const id = r.page!.id;
             setMoving(false);
             await ws.repo.movePage(id, folderId);
-            openPage(id);
+            await openPage(id);
           }}
         />
       )}
@@ -214,7 +226,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
 
       {importing && (
         <div className="overlay">
-          <ImportView ws={ws} session={session} onClose={() => setImporting(false)} onOpen={(id) => { setImporting(false); openPage(id); }} />
+          <ImportView ws={ws} session={session} onClose={() => setImporting(false)} onOpen={(id) => { setImporting(false); void openPage(id); }} />
         </div>
       )}
 
