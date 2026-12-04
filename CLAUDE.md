@@ -160,3 +160,6 @@
 - Search (Ctrl+K, `CommandPalette`) is a small box hanging under the header on the right; it shows no list until you type, then grows with matches (`>` for commands).
 - Ask (`AskView` inside `.drop-panel`) is a small panel in the same spot: question box on top, the conversation grows below it; stays mounted when closed so the chat survives.
   Opening one closes the other; Esc / clicking outside closes. Neither dims or covers the page. Tags/to-dos/advanced search (`FindView`) is still a full panel via the palette commands.
+
+## "Add new page" row
+- Every expanded notebook/folder shows "＋ Add new page" as its first child row (`.add-row` in `Outline.tsx`); it creates the page in that folder. Clicking a folder expands it, so the row is always at the top of what you opened.

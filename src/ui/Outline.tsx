@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { OutlineRow } from '../model/nav';
 import type { NodeRec } from '../store/db';
 import { Menu, type MenuItem } from './Menu';
@@ -85,8 +85,8 @@ export function Outline({ rows, pageId, folderId, actions, menuFor, draft, onDra
           const selected = !pageId && folderId === node.id;
           const over = drag?.over?.id === node.id;
           return (
+            <Fragment key={node.id}>
             <li
-              key={node.id}
               role="treeitem"
               aria-expanded={open}
               className={`folder-row${depth === 0 ? ' top' : ''}${selected ? ' active' : ''}${over ? ' drop' : ''}`}
@@ -128,6 +128,12 @@ export function Outline({ rows, pageId, folderId, actions, menuFor, draft, onDra
                 />
               </span>
             </li>
+            {open && (
+              <li role="none">
+                <button className="add-row" style={{ paddingLeft: `${0.5 + (depth + 1) * 1.1 + 1.35}rem` }} onClick={() => actions.addPage(node)}>＋ Add new page</button>
+              </li>
+            )}
+            </Fragment>
           );
         }
         const over = drag?.over?.id === node.id ? drag.over : undefined;
