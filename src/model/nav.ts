@@ -22,6 +22,8 @@ export interface OutlineRow {
   open?: boolean;
   /** Folders only: nothing inside yet. */
   empty?: boolean;
+  /** Folders only: how many pages are inside, sub-folders included. */
+  count?: number;
 }
 
 export interface Resolved {
@@ -47,14 +49,14 @@ export function buildOutline(ix: Index, open: ReadonlySet<string>): OutlineRow[]
   const walk = (folder: NodeRec, depth: number) => {
     for (const f of folderChildren(ix, folder)) {
       const isOpen = open.has(f.id);
-      out.push({ kind: 'folder', node: f, depth, open: isOpen, empty: !hasContent(ix, f) });
+      out.push({ kind: 'folder', node: f, depth, open: isOpen, empty: !hasContent(ix, f), count: pagesBelow(ix, f).length });
       if (isOpen) walk(f, depth + 1);
     }
     for (const { node, level } of pagesOf(ix, folder)) out.push({ kind: 'page', node, depth: depth + level });
   };
   for (const t of notebooks(ix)) {
     const isOpen = open.has(t.id);
-    out.push({ kind: 'folder', node: t, depth: 0, open: isOpen, empty: !hasContent(ix, t) });
+    out.push({ kind: 'folder', node: t, depth: 0, open: isOpen, empty: !hasContent(ix, t), count: pagesBelow(ix, t).length });
     if (isOpen) walk(t, 1);
   }
   return out;

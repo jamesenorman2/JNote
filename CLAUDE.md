@@ -121,3 +121,7 @@
 - Library pane: **Pinned** (`pinned: true` in page front matter, `Repo.setPagePinned`, Page menu "Pin to top"), **Recent** (last pages opened on this device, localStorage `jnote.recent`),
   then the library tree with Collapse all / Expand all; top-level notebooks are styled bolder (`.folder-row.top`). Alt+N = new page (Ctrl+N is the browser's), Ctrl+K = search.
 - Roadmap and OneNote/UpNote comparison: `docs/ROADMAP.md`.
+
+## Vocabulary (UI)
+- **Notebook** = top-level folder (book icon, bold, accent), **Folder** = anything inside (folder icon), **Page** (document icon). Folder rows show a page count. Buttons: "＋ Add page", "＋ Notebook".
+  Storage unchanged; this is wording and icons only (`Outline.tsx`, `NotebookIcon/FolderIcon/PageIcon`).

@@ -321,3 +321,11 @@ button.small { padding: .15rem .4rem; font-size: .78rem; color: var(--muted); }
 .folder-row.top .folder-main { font-size: 1.04em; font-weight: 700; letter-spacing: .01em; }
 .folder-row.top .twisty { color: var(--accent); }
 .quick .page-row { padding-left: .5rem; }
+
+/* Notebook / folder / page shapes */
+.ico { flex: none; color: var(--muted); }
+.folder-row.top .ico { color: var(--accent); }
+.page-row .ico { opacity: .75; }
+.page-row.active .ico { color: var(--accent); opacity: 1; }
+.count { flex: none; margin-left: auto; padding: 0 .4rem; border-radius: 999px; background: var(--raised); color: var(--muted); font-size: .72rem; font-weight: 500; line-height: 1.4; }
+.folder-row:not(.top) .folder-main { font-weight: 500; }

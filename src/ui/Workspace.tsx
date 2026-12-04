@@ -180,7 +180,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   const allFolderIds = useMemo(() => [...ix.byId.values()].filter((n) => n.kind === 'folder' && n.name !== '.jnote' && n.name !== '_attachments').map((n) => n.id), [ix]);
 
   async function addTopFolder() {
-    const name = await ask('Name the new top-level folder (for example Projects, Proposals or Handbook)', '', 'Create');
+    const name = await ask('Name the new notebook (for example Projects, Proposals or Handbook)', '', 'Create');
     if (!name) return;
     const id = await ws.repo.createNotebook(name);
     setNav({ open: [...r.open, id], folder: id });
@@ -354,13 +354,13 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
             <p className="muted">Reading your Drive folder…</p>
           ) : (
             <>
-              <p>Everything is a folder or a page:</p>
+              <p>JNote has three things:</p>
               <ol className="steps">
-                <li><strong>Top-level folders</strong>, one for each area of your work, such as Projects, Proposals or a Handbook</li>
-                <li><strong>Folders inside folders</strong>, as deep as you like</li>
-                <li><strong>Pages</strong>, added to any folder, where you write</li>
+                <li><strong>Notebooks</strong> are the top level, one for each area of your work, such as Projects, Proposals or a Handbook</li>
+                <li><strong>Folders</strong> sit inside a notebook (or inside another folder), as deep as you like, to keep things tidy</li>
+                <li><strong>Pages</strong> are where you write. A page lives in a notebook or a folder</li>
               </ol>
-              <button onClick={addTopFolder}>Create your first folder</button>
+              <button onClick={addTopFolder}>Create your first notebook</button>
               <p className="muted">Coming from OneNote? Use More ▾ then Import from OneNote.</p>
             </>
           )}
@@ -372,7 +372,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
               <button className="add-page" onClick={() => void addPage()} title={r.folder ? `Add a page to ${r.folder.name}` : 'Add a page'}>
                 ＋ Add page
               </button>
-              <button className="ghost" title="New top-level folder" onClick={() => void addTopFolder()}>＋ Folder</button>
+              <button className="ghost" title="New notebook (a top-level area such as Projects)" onClick={() => void addTopFolder()}>＋ Notebook</button>
             </div>
             {(pinned.length > 0 || recent.length > 0) && (
               <div className="quick">
@@ -391,7 +391,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
               </div>
             )}
             <div className="lib-head">
-              <h3>Library</h3>
+              <h3>Notebooks</h3>
               <span className="grow" />
               <button className="ghost small" onClick={() => setNav({ open: [], folder: r.picked?.id, page: r.page?.id })}>Collapse all</button>
               <button className="ghost small" onClick={() => setNav({ open: allFolderIds, folder: r.picked?.id, page: r.page?.id })}>Expand all</button>
@@ -457,7 +457,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
                     <p>{r.pages.length ? `Choose a page in the library, or add a new one to “${r.folder.name}”.` : `“${r.folder.name}” has no pages yet.`}</p>
                     <div className="row">
                       <button onClick={() => void addPage()}>＋ Add page</button>
-                      <button className="ghost" onClick={() => void addFolder(r.folder!)}>＋ Folder inside it</button>
+                      <button className="ghost" onClick={() => void addFolder(r.folder!)}>＋ Folder inside</button>
                     </div>
                   </>
                 ) : (
