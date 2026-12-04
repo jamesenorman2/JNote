@@ -146,3 +146,7 @@
 - App icon (`public/icon.svg`, PNGs `icon-192/512`, `apple-touch-icon`, `favicon-32`): black square with a white notepad, black and white only. In-app icons are white/grey (accent blue is for focus/selection only).
 - Simultaneous edits: `src/sync/merge.ts` `merge3(base, ours, theirs)` (line-based; null when the same lines clash). The engine keeps `BodyRec.base` (Drive's last text) and `tryMerge` combines
   changes to different parts; only clashing lines produce a "(conflict)" copy.
+
+## Inline naming (no popups for notebooks/folders)
+- New notebook / new folder add an empty row in the tree with a focused text box (`NameInput` in `Outline.tsx`; Enter or click-away saves, Esc cancels); folder rename is inline too.
+  State is `draft` / `renamingId` in `Workspace`. Page rename = focus the page title. `dialogs` is still used for confirms (delete) and notices.

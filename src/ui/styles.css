@@ -416,3 +416,5 @@ button:active:not(:disabled) { transform: scale(.97); }
 .lib-head .plus { font-size: 1.05rem; line-height: 1; padding: .1rem .5rem; color: var(--fg); }
 .side-tip { margin: auto 0 0; padding: 1rem .9rem; font-size: .76rem; color: var(--muted); }
 .menu-pop.ctx { min-width: 13rem; }
+.name-input { flex: 1; min-width: 0; font: inherit; font-size: .93rem; font-weight: 600; color: var(--fg); background: var(--raised); border: 1px solid var(--accent); border-radius: 6px; padding: .2rem .45rem; outline: 0; box-shadow: 0 0 0 3px var(--accent-soft); }
+.name-input::placeholder { color: var(--muted); font-weight: 400; }

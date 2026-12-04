@@ -235,8 +235,6 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   /** The pages beside the selected one (its own folder), for ordering. */
   const pageRows = useMemo(() => pagesOf(ix, r.page && ix.byId.get(r.page.parentId)), [ix, r.page]);
   const selectedPageRow = pageRows.find((p) => p.node.id === r.page?.id);
-  /** A required line of text: cancelling or leaving it empty both mean "do nothing". */
-  const ask = async (label: string, initial = '', ok = 'OK') => (await dialogs.ask(label, initial, ok)) || null;
   const crumbs = r.page ? pathTo(ix, r.page.id).slice(0, -1).map((n) => n.name).join(' › ') : '';
 
   const pinned = useMemo(
@@ -262,17 +260,29 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   }, [ix, recentIds, r.page?.id]);
   const allFolderIds = useMemo(() => [...ix.byId.values()].filter((n) => n.kind === 'folder' && n.name !== '.jnote' && n.name !== '_attachments').map((n) => n.id), [ix]);
 
-  async function addTopFolder() {
-    const name = await ask('Name the new notebook (for example Projects, Proposals or Handbook)', '', 'Create');
-    if (!name) return;
-    const id = await ws.repo.createNotebook(name);
-    setNav({ open: [...r.open, id], folder: id });
+  // New notebook / folder: an empty row appears in the tree with the cursor in it (no popup).
+  const [draft, setDraft] = useState<{ parentId: string | null } | undefined>();
+  const [renamingId, setRenamingId] = useState<string>();
+  function addTopFolder() {
+    setSideOpen(true);
+    setDraft({ parentId: null });
   }
-  async function addFolder(parent: NodeRec) {
-    const name = await ask(`Name the new folder inside “${parent.name}”`, '', 'Create');
-    if (!name) return;
-    const id = await ws.repo.createFolder(parent.id, name, 'section');
-    setNav({ open: [...r.open, parent.id, id], folder: id });
+  function addFolder(parent: NodeRec) {
+    setSideOpen(true);
+    setNav({ open: [...new Set([...r.open, parent.id])], folder: parent.id, page: r.page?.id });
+    setDraft({ parentId: parent.id });
+  }
+  async function finishDraft(name: string | null) {
+    const d = draft;
+    setDraft(undefined);
+    if (!d || !name) return;
+    if (d.parentId === null) {
+      const id = await ws.repo.createNotebook(name);
+      setNav({ open: [...r.open, id], folder: id });
+    } else {
+      const id = await ws.repo.createFolder(d.parentId, name, 'section');
+      setNav({ open: [...new Set([...r.open, d.parentId, id])], folder: id });
+    }
   }
   const addPageRef = useRef<() => Promise<void>>(async () => {});
   async function addPage(folder: NodeRec | undefined = r.folder) {
@@ -282,9 +292,13 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     setMobilePane('editor');
   }
   addPageRef.current = () => addPage();
-  async function rename(id: string, current: string) {
-    const name = await ask('Rename to', current, 'Rename');
-    if (name) await ws.repo.renameFolder(id, name);
+  function rename(id: string) {
+    setRenamingId(id);
+  }
+  async function finishRename(id: string, name: string | null) {
+    setRenamingId(undefined);
+    const cur = ix.byId.get(id);
+    if (name && cur && name !== cur.name) await ws.repo.renameFolder(id, name);
   }
   async function remove(id: string, what: string, name: string) {
     if (!(await dialogs.confirm(`Delete ${what} “${name}”? It moves to the Bin, where it can be restored.`, { okLabel: 'Delete', danger: true }))) return;
@@ -336,7 +350,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   );
   const commands: Command[] = [
     { id: 'new-page', label: 'New page', keys: 'Alt+N', run: () => void addPage() },
-    { id: 'new-notebook', label: 'New notebook', run: () => void addTopFolder() },
+    { id: 'new-notebook', label: 'New notebook', run: () => addTopFolder() },
     { id: 'toggle-library', label: sideOpen ? 'Hide library' : 'Show library', keys: 'Ctrl+\\', run: () => setSideOpen((o) => !o) },
     { id: 'advanced-search', label: 'Advanced search (tags, to-dos, folders)', run: () => setFind({ tab: 'search' }) },
     { id: 'tags', label: 'Tags and to-dos', run: () => setFind({ tab: 'tags' }) },
@@ -369,8 +383,8 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
       const nb = node.parentId === ws.rootId;
       return [
         { label: nb ? 'New page in this notebook' : 'New page here', onClick: () => void addPage(node) },
-        { label: nb ? 'New folder in this notebook' : 'New folder here', onClick: () => void addFolder(node) },
-        { label: nb ? 'Rename notebook' : 'Rename folder', onClick: () => void rename(node.id, node.name) },
+        { label: nb ? 'New folder in this notebook' : 'New folder here', onClick: () => addFolder(node) },
+        { label: nb ? 'Rename notebook' : 'Rename folder', onClick: () => rename(node.id) },
         'sep',
         { label: nb ? 'Delete notebook…' : 'Delete folder…', danger: true, onClick: () => void remove(node.id, nb ? 'notebook' : 'folder', node.name) },
       ];
@@ -378,7 +392,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     const title = node.meta?.title ?? node.name;
     return [
       { label: node.meta?.pinned ? 'Unpin' : 'Pin to top', onClick: () => void ws.repo.setPagePinned(node.id, !node.meta?.pinned) },
-      { label: 'Rename page', onClick: () => void ask('Rename page', title, 'Rename').then(async (t) => { if (t) await ws.repo.setPageTitle(node.id, t); }) },
+      { label: 'Rename page', onClick: () => onPage(node, () => setTimeout(() => { const t = document.querySelector<HTMLInputElement>('.title'); t?.focus(); t?.select(); }, 60)) },
       { label: 'Move to…', onClick: () => onPage(node, () => setMoving(true)) },
       'sep',
       { label: 'Delete page…', danger: true, onClick: () => void remove(node.id, 'page', title) },
@@ -491,7 +505,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         </div>
       )}
 
-      {r.top.length === 0 || r.top.every((n) => n.name === 'Inbox' && (ix.kids.get(n.id) ?? []).length === 0) ? (
+      {!draft && (r.top.length === 0 || r.top.every((n) => n.name === 'Inbox' && (ix.kids.get(n.id) ?? []).length === 0)) ? (
         <main className="empty">
           <h2>Welcome to JNote</h2>
           {status.state === 'syncing' || status.loading ? (
@@ -513,7 +527,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         <div className={`body pane-${mobilePane}${sideOpen ? '' : ' side-hidden'}${resizing ? ' resizing' : ''}`} style={{ ['--side-w' as string]: `${sideW}rem` }}>
           <aside className="pages library" aria-label="Library" onContextMenu={(e) => { e.preventDefault(); setBgMenu({ x: e.clientX, y: e.clientY }); }}>
             {bgMenu && <ContextMenu x={bgMenu.x} y={bgMenu.y} items={[
-              { label: 'New notebook', onClick: () => void addTopFolder() },
+              { label: 'New notebook', onClick: () => addTopFolder() },
               'sep',
               { label: 'Collapse all', onClick: () => setNav({ open: [], folder: r.picked?.id, page: r.page?.id }) },
               { label: 'Expand all', onClick: () => setNav({ open: allFolderIds, folder: r.picked?.id, page: r.page?.id }) },
@@ -536,10 +550,14 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
             )}
             <div className="lib-head">
               <h3>Notebooks</h3>
-              <button className="ghost small plus" aria-label="New notebook" title="New notebook" onClick={() => void addTopFolder()}>＋</button>
+              <button className="ghost small plus" aria-label="New notebook" title="New notebook" onClick={() => addTopFolder()}>＋</button>
             </div>
             <Outline
               menuFor={menuFor}
+              draft={draft}
+              onDraft={(n) => void finishDraft(n)}
+              renamingId={renamingId}
+              onRename={(id, n) => void finishRename(id, n)}
               rows={r.rows}
               pageId={r.page?.id}
               folderId={r.picked?.id}
@@ -547,8 +565,8 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
                 selectPage: (node) => { setNav({ open: [...r.open], page: node.id }); setMobilePane('editor'); },
                 toggleFolder,
                 addPage: (folder) => void addPage(folder),
-                addFolder: (parent) => void addFolder(parent),
-                rename: (folder) => void rename(folder.id, folder.name),
+                addFolder: (parent) => addFolder(parent),
+                rename: (folder) => rename(folder.id),
                 remove: (folder) => void remove(folder.id, 'folder', folder.name),
                 print: (folder) => void print(folder),
                 share: (folder) => setSharing({ folder }),

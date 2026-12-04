@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { OutlineRow } from '../model/nav';
 import type { NodeRec } from '../store/db';
 import { Menu, type MenuItem } from './Menu';
@@ -28,8 +28,37 @@ export interface OutlineActions {
   place: (pageId: string, target: NodeRec, pos: 'before' | 'after') => void;
 }
 
+/** An in-place text box in the tree: Enter or clicking away saves, Escape cancels. Nothing pops up over the top. */
+function NameInput({ initial = '', placeholder, onDone }: { initial?: string; placeholder: string; onDone: (name: string | null) => void }) {
+  const box = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  useEffect(() => { box.current?.focus(); box.current?.select(); }, []);
+  const finish = (v: string | null) => { if (done.current) return; done.current = true; onDone(v); };
+  return (
+    <input
+      ref={box}
+      className="name-input"
+      defaultValue={initial}
+      placeholder={placeholder}
+      aria-label={placeholder}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') { e.preventDefault(); finish(box.current?.value.trim() || null); }
+        else if (e.key === 'Escape') { e.preventDefault(); finish(null); }
+      }}
+      onBlur={() => finish(box.current?.value.trim() || null)}
+    />
+  );
+}
+
 /** The library: every top-level folder, expandable to any depth, with pages inside. */
-export function Outline({ rows, pageId, folderId, actions, menuFor }: { rows: OutlineRow[]; pageId?: string; folderId?: string; actions: OutlineActions; menuFor: (node: NodeRec) => MenuItem[] }) {
+export function Outline({ rows, pageId, folderId, actions, menuFor, draft, onDraft, renamingId, onRename }: {
+  rows: OutlineRow[]; pageId?: string; folderId?: string; actions: OutlineActions; menuFor: (node: NodeRec) => MenuItem[];
+  /** A new notebook (parentId null) or folder being named right now. */
+  draft?: { parentId: string | null }; onDraft: (name: string | null) => void;
+  renamingId?: string; onRename: (id: string, name: string | null) => void;
+}) {
   const [ctx, setCtx] = useState<{ x: number; y: number; node: NodeRec }>();
   const openMenu = (e: React.MouseEvent, node: NodeRec) => { e.preventDefault(); e.stopPropagation(); setCtx({ x: e.clientX, y: e.clientY, node }); };
   const [drag, setDrag] = useState<{ id: string; over?: { id: string; pos?: 'before' | 'after' } }>();
@@ -38,7 +67,19 @@ export function Outline({ rows, pageId, folderId, actions, menuFor }: { rows: Ou
     <>
     {ctx && <ContextMenu x={ctx.x} y={ctx.y} items={menuFor(ctx.node)} onClose={() => setCtx(undefined)} />}
     <ul className="outline" role="tree">
-      {rows.map(({ kind, node, depth, open, empty, count }) => {
+      {(() => {
+        const draftAt = draft ? (draft.parentId === null ? rows.length : rows.findIndex((x) => x.node.id === draft.parentId) + 1) : -1;
+        const draftDepth = draft ? (draft.parentId === null ? 0 : (rows[draftAt - 1]?.depth ?? 0) + 1) : 0;
+        const draftRow = draft && (
+          <li key="__draft" className="folder-row draft" role="treeitem">
+            <div className="folder-main" style={{ paddingLeft: `${0.5 + draftDepth * 1.1}rem` }}>
+              <span className="twisty" aria-hidden>·</span>
+              {draftDepth === 0 ? <NotebookIcon /> : <FolderIcon />}
+              <NameInput placeholder={draftDepth === 0 ? 'Notebook name' : 'Folder name'} onDone={onDraft} />
+            </div>
+          </li>
+        );
+        const items = rows.map(({ kind, node, depth, open, empty, count }) => {
         const pad = { paddingLeft: `${0.5 + depth * 1.1}rem` };
         if (kind === 'folder') {
           const selected = !pageId && folderId === node.id;
@@ -63,12 +104,20 @@ export function Outline({ rows, pageId, folderId, actions, menuFor }: { rows: Ou
                 if (id) actions.moveInto(id, node);
               }}
             >
+              {renamingId === node.id ? (
+                <div className="folder-main" style={pad}>
+                  <span className="twisty" aria-hidden>{empty ? '·' : open ? '▾' : '▸'}</span>
+                  {depth === 0 ? <NotebookIcon /> : <FolderIcon />}
+                  <NameInput initial={node.name} placeholder={depth === 0 ? 'Notebook name' : 'Folder name'} onDone={(n) => onRename(node.id, n)} />
+                </div>
+              ) : (
               <button className="folder-main" style={pad} onClick={() => actions.toggleFolder(node)} onDoubleClick={() => actions.rename(node)} title={node.name}>
                 <span className="twisty" aria-hidden>{empty ? '·' : open ? '▾' : '▸'}</span>
                 {depth === 0 ? <NotebookIcon /> : <FolderIcon />}
                 <span className="name">{node.name}</span>
                 {count ? <span className="count" title={`${count} page${count === 1 ? '' : 's'}`}>{count}</span> : null}
               </button>
+              )}
               <span className="row-actions">
                 <Menu
                   label="⋯"
@@ -112,7 +161,10 @@ export function Outline({ rows, pageId, folderId, actions, menuFor }: { rows: Ou
             </button>
           </li>
         );
-      })}
+        });
+        if (draftRow && draftAt >= 0) items.splice(draftAt, 0, draftRow);
+        return items;
+      })()}
     </ul>
     </>
   );
