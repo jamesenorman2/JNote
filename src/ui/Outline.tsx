@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { OutlineRow } from '../model/nav';
 import type { NodeRec } from '../store/db';
-import { Menu } from './Menu';
+import { Menu, type MenuItem } from './Menu';
+import { ContextMenu } from './ContextMenu';
 
 
 const Svg = ({ children }: { children: React.ReactNode }) => (
@@ -28,10 +29,14 @@ export interface OutlineActions {
 }
 
 /** The library: every top-level folder, expandable to any depth, with pages inside. */
-export function Outline({ rows, pageId, folderId, actions }: { rows: OutlineRow[]; pageId?: string; folderId?: string; actions: OutlineActions }) {
+export function Outline({ rows, pageId, folderId, actions, menuFor }: { rows: OutlineRow[]; pageId?: string; folderId?: string; actions: OutlineActions; menuFor: (node: NodeRec) => MenuItem[] }) {
+  const [ctx, setCtx] = useState<{ x: number; y: number; node: NodeRec }>();
+  const openMenu = (e: React.MouseEvent, node: NodeRec) => { e.preventDefault(); e.stopPropagation(); setCtx({ x: e.clientX, y: e.clientY, node }); };
   const [drag, setDrag] = useState<{ id: string; over?: { id: string; pos?: 'before' | 'after' } }>();
 
   return (
+    <>
+    {ctx && <ContextMenu x={ctx.x} y={ctx.y} items={menuFor(ctx.node)} onClose={() => setCtx(undefined)} />}
     <ul className="outline" role="tree">
       {rows.map(({ kind, node, depth, open, empty, count }) => {
         const pad = { paddingLeft: `${0.5 + depth * 1.1}rem` };
@@ -44,6 +49,7 @@ export function Outline({ rows, pageId, folderId, actions }: { rows: OutlineRow[
               role="treeitem"
               aria-expanded={open}
               className={`folder-row${depth === 0 ? ' top' : ''}${selected ? ' active' : ''}${over ? ' drop' : ''}`}
+              onContextMenu={(e) => openMenu(e, node)}
               onDragOver={(e) => {
                 if (!drag) return;
                 e.preventDefault();
@@ -69,16 +75,7 @@ export function Outline({ rows, pageId, folderId, actions }: { rows: OutlineRow[
                   caret={false}
                   fixed
                   title={`Actions for ${node.name}`}
-                  items={[
-                    { label: depth === 0 ? 'New page in this notebook' : 'New page in this folder', onClick: () => actions.addPage(node) },
-                    { label: depth === 0 ? 'New folder in this notebook' : 'New folder in this folder', onClick: () => actions.addFolder(node) },
-                    'sep',
-                    { label: depth === 0 ? 'Rename notebook' : 'Rename folder', onClick: () => actions.rename(node) },
-                    { label: depth === 0 ? 'Print notebook or save as PDF' : 'Print folder or save as PDF', onClick: () => actions.print(node) },
-                    { label: depth === 0 ? 'Share notebook as a link' : 'Share folder as a link', onClick: () => actions.share(node) },
-                    'sep',
-                    { label: depth === 0 ? 'Delete notebook…' : 'Delete folder…', danger: true, onClick: () => actions.remove(node) },
-                  ]}
+                  items={menuFor(node)}
                 />
               </span>
             </li>
@@ -90,6 +87,7 @@ export function Outline({ rows, pageId, folderId, actions }: { rows: OutlineRow[
             key={node.id}
             role="treeitem"
             draggable
+            onContextMenu={(e) => openMenu(e, node)}
             className={over?.pos ? `drop-${over.pos}` : undefined}
             onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', node.meta?.title ?? node.name); setDrag({ id: node.id }); }}
             onDragEnd={() => setDrag(undefined)}
@@ -116,5 +114,6 @@ export function Outline({ rows, pageId, folderId, actions }: { rows: OutlineRow[
         );
       })}
     </ul>
+    </>
   );
 }

@@ -135,3 +135,9 @@
 - The whole editor area is the writing surface (`.prose` fills the pane; click anywhere and type). Formatting toolbar + Flow⇄Canvas live in a quiet `.bottombar` (canvas pages too).
 - Back/Forward: `Workspace` pushes a history entry per page opened (`{jn:1,page:<meta id>}`) and one per open panel (`ov:1`); popstate restores the page or closes the panel.
   Blank renders (page briefly not found while data reloads) must never be recorded (this once truncated forward history).
+
+## Right-click, palette, toasts (keep it simple)
+- No "Add page" button. The library header is "Notebooks ＋" (new notebook). Right-click (or the ⋯ button) on a notebook/folder: New page, New folder, Rename, Delete; on a page: Pin, Rename, Move to…, Delete;
+  on empty sidebar space: New notebook, Collapse all, Expand all. One `menuFor(node)` in `Workspace` feeds both; `ContextMenu.tsx` renders it. Alt+N still makes a page in the current folder.
+- Ctrl+K = `CommandPalette` (type to jump to a page, `>` for commands); advanced search/tags/to-dos are commands. Esc closes any full-screen panel; Back closes it too.
+- `toasts` (`src/ui/toasts.ts`, `ToastHost`) are non-blocking messages; `useAction` ignores double clicks on async buttons. Not yet applied everywhere.

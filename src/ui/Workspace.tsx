@@ -4,6 +4,8 @@ import type { Session, Workspace } from '../auth/session';
 import { pagesBelow, resolveNav, type Nav } from '../model/nav';
 import { indexNodes, pagesOf, pathTo } from '../model/tree';
 import type { NodeRec } from '../store/db';
+import { CommandPalette, type Command } from './CommandPalette';
+import { toasts } from './toasts';
 import { Outline } from './Outline';
 import type { SyncStatus } from '../sync/engine';
 import { PageEditor } from './PageEditor';
@@ -16,7 +18,8 @@ import { CaptureHelp } from './CaptureHelp';
 import { AskView } from './AskView';
 import { AiPageView } from './AiPageView';
 import { ShareView } from './ShareView';
-import { Menu } from './Menu';
+import { Menu, type MenuItem } from './Menu';
+import { ContextMenu } from './ContextMenu';
 import { dialogs } from './dialogs';
 import { printPages, type PrintablePage } from '../export/print';
 import { indexAttachments } from '../search/indexer';
@@ -110,6 +113,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
   };
+  const [palette, setPalette] = useState(false);
   const [mobilePane, setMobilePane] = useState<'pages' | 'editor'>('pages');
 
   const aliases = useLiveQuery(() => ws.db.aliases(), [ws]);
@@ -121,7 +125,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   useEffect(() => localStorage.setItem(NAV_KEY, JSON.stringify(nav)), [nav]);
 
   // ---- Back button: step back through pages and close panels, instead of leaving the app ----------------
-  const overlayOpen = !!(find || askOpen || showBin || importing || showCapture || sharing || historyFor || aiFor || moving);
+  const overlayOpen = !!(palette || find || askOpen || showBin || importing || showCapture || sharing || historyFor || aiFor || moving);
   const overlayRef = useRef(false);
   overlayRef.current = overlayOpen;
   const pageKey = r.page ? (r.page.meta?.id ?? r.page.id) : '';
@@ -131,7 +135,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   const ixRef = useRef(ix);
   ixRef.current = ix;
   const closeAll = () => {
-    setFind(null); setAskOpen(false); setShowBin(false); setImporting(false); setShowCapture(false);
+    setPalette(false); setFind(null); setAskOpen(false); setShowBin(false); setImporting(false); setShowCapture(false);
     setSharing(null); setHistoryFor(null); setAiFor(null); setMoving(false);
   };
   const closeAllRef = useRef(closeAll);
@@ -211,12 +215,14 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   }, [ws, blobCount]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === '\\') {
+      if (e.key === 'Escape' && overlayRef.current && !document.querySelector('.dialog-backdrop, .menu-pop, .palette-backdrop, .lightbox')) {
+        closeAllRef.current(); // Esc closes whichever full-screen panel is open
+      } else if ((e.ctrlKey || e.metaKey) && e.key === '\\') {
         e.preventDefault();
         setSideOpen((o) => !o);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setFind({ tab: 'search' });
+        setPalette((o) => !o);
       } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'n') {
         e.preventDefault(); // Ctrl+N belongs to the browser, so a new page is Alt+N
         void addPageRef.current();
@@ -324,6 +330,62 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     await printPages(out, (path, sectionId) => ws.attachments.get(path, sectionId));
   }
 
+  const paletteRecent = useMemo(
+    () => [...pinned, ...recent].map((n) => ({ id: n.id, title: n.meta?.title ?? n.name, where: pathTo(ix, n.id).slice(0, -1).map((x) => x.name).join(' › ') })),
+    [pinned, recent, ix],
+  );
+  const commands: Command[] = [
+    { id: 'new-page', label: 'New page', keys: 'Alt+N', run: () => void addPage() },
+    { id: 'new-notebook', label: 'New notebook', run: () => void addTopFolder() },
+    { id: 'toggle-library', label: sideOpen ? 'Hide library' : 'Show library', keys: 'Ctrl+\\', run: () => setSideOpen((o) => !o) },
+    { id: 'advanced-search', label: 'Advanced search (tags, to-dos, folders)', run: () => setFind({ tab: 'search' }) },
+    { id: 'tags', label: 'Tags and to-dos', run: () => setFind({ tab: 'tags' }) },
+    { id: 'ask', label: 'Ask Claude about your notes', run: () => { setAskStarted(true); setAskOpen(true); } },
+    { id: 'import', label: 'Import from OneNote', run: () => setImporting(true) },
+    { id: 'capture', label: 'Capture from web, phone or email', run: () => setShowCapture(true) },
+    { id: 'bin', label: 'Open the Bin', run: () => setShowBin(true) },
+    ...(r.page ? [
+      { id: 'pin', label: r.page.meta?.pinned ? 'Unpin this page' : 'Pin this page', run: () => void ws.repo.setPagePinned(r.page!.id, !r.page!.meta?.pinned).then(() => toasts.ok(r.page!.meta?.pinned ? 'Unpinned' : 'Pinned to the top')) },
+      { id: 'move', label: 'Move this page…', run: () => setMoving(true) },
+      { id: 'print', label: 'Print this page or save as PDF', run: () => void print() },
+      { id: 'history', label: 'Page history', run: () => setHistoryFor(r.page!.id) },
+      { id: 'share', label: 'Share this page as a link', run: () => setSharing({}) },
+    ] : []),
+  ];
+
+  // Right-click (and the ⋯ button) on anything: short lists, same words everywhere.
+  const afterSelect = useRef<{ id: string; fn: () => void } | null>(null);
+  useEffect(() => {
+    const a = afterSelect.current;
+    if (a && r.page?.id === a.id) { afterSelect.current = null; a.fn(); }
+  }, [r.page?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onPage = (node: NodeRec, fn: () => void) => {
+    if (r.page?.id === node.id) return fn();
+    afterSelect.current = { id: node.id, fn };
+    setNav({ open: [...r.open], page: node.id });
+  };
+  const menuFor = (node: NodeRec): MenuItem[] => {
+    if (node.kind === 'folder') {
+      const nb = node.parentId === ws.rootId;
+      return [
+        { label: nb ? 'New page in this notebook' : 'New page here', onClick: () => void addPage(node) },
+        { label: nb ? 'New folder in this notebook' : 'New folder here', onClick: () => void addFolder(node) },
+        { label: nb ? 'Rename notebook' : 'Rename folder', onClick: () => void rename(node.id, node.name) },
+        'sep',
+        { label: nb ? 'Delete notebook…' : 'Delete folder…', danger: true, onClick: () => void remove(node.id, nb ? 'notebook' : 'folder', node.name) },
+      ];
+    }
+    const title = node.meta?.title ?? node.name;
+    return [
+      { label: node.meta?.pinned ? 'Unpin' : 'Pin to top', onClick: () => void ws.repo.setPagePinned(node.id, !node.meta?.pinned) },
+      { label: 'Rename page', onClick: () => void ask('Rename page', title, 'Rename').then(async (t) => { if (t) await ws.repo.setPageTitle(node.id, t); }) },
+      { label: 'Move to…', onClick: () => onPage(node, () => setMoving(true)) },
+      'sep',
+      { label: 'Delete page…', danger: true, onClick: () => void remove(node.id, 'page', title) },
+    ];
+  };
+  const [bgMenu, setBgMenu] = useState<{ x: number; y: number }>();
+
   if (!nodes) return <div className="shell"><p className="muted pad">Opening your notes…</p></div>;
 
   const pageActions = (action: 'up' | 'down' | 'indent' | 'outdent') => r.page && ws.repo.reorderPage(r.page.id, action);
@@ -335,7 +397,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         <span className="brand">JNote</span>
         <span className="grow" />
         <SyncBadge status={status} onSignIn={() => session.auth.signIn().then(() => ws.engine.sync()).catch(() => {})} />
-        <button className="ghost" title="Search all pages (Ctrl+K)" onClick={() => setFind({ tab: 'search' })}>Search</button>
+        <button className="ghost" title="Jump to a page or run a command (Ctrl+K)" onClick={() => setPalette(true)}>Search</button>
         <button className="ghost" title="Ask questions about your notes" onClick={() => { setAskStarted(true); setAskOpen(true); }}>Ask</button>
         <Menu
           label="More"
@@ -349,6 +411,10 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
           ]}
         />
       </header>
+
+      {palette && (
+        <CommandPalette ws={ws} commands={commands} recent={paletteRecent} onOpenPage={(id) => void openPage(id)} onClose={() => setPalette(false)} />
+      )}
 
       {find && (
         <div className="overlay">
@@ -445,13 +511,13 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         </main>
       ) : (
         <div className={`body pane-${mobilePane}${sideOpen ? '' : ' side-hidden'}${resizing ? ' resizing' : ''}`} style={{ ['--side-w' as string]: `${sideW}rem` }}>
-          <aside className="pages library" aria-label="Library">
-            <div className="side-actions">
-              <button className="add-page" onClick={() => void addPage()} title={r.folder ? `Add a page to ${r.folder.name}` : 'Add a page'}>
-                ＋ Add page
-              </button>
-              <button className="ghost" title="New notebook (a top-level area such as Projects)" onClick={() => void addTopFolder()}>＋ Notebook</button>
-            </div>
+          <aside className="pages library" aria-label="Library" onContextMenu={(e) => { e.preventDefault(); setBgMenu({ x: e.clientX, y: e.clientY }); }}>
+            {bgMenu && <ContextMenu x={bgMenu.x} y={bgMenu.y} items={[
+              { label: 'New notebook', onClick: () => void addTopFolder() },
+              'sep',
+              { label: 'Collapse all', onClick: () => setNav({ open: [], folder: r.picked?.id, page: r.page?.id }) },
+              { label: 'Expand all', onClick: () => setNav({ open: allFolderIds, folder: r.picked?.id, page: r.page?.id }) },
+            ]} onClose={() => setBgMenu(undefined)} />}
             {(pinned.length > 0 || recent.length > 0) && (
               <div className="quick">
                 {pinned.length > 0 && <h3>Pinned</h3>}
@@ -470,11 +536,10 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
             )}
             <div className="lib-head">
               <h3>Notebooks</h3>
-              <span className="grow" />
-              <button className="ghost small" onClick={() => setNav({ open: [], folder: r.picked?.id, page: r.page?.id })}>Collapse all</button>
-              <button className="ghost small" onClick={() => setNav({ open: allFolderIds, folder: r.picked?.id, page: r.page?.id })}>Expand all</button>
+              <button className="ghost small plus" aria-label="New notebook" title="New notebook" onClick={() => void addTopFolder()}>＋</button>
             </div>
             <Outline
+              menuFor={menuFor}
               rows={r.rows}
               pageId={r.page?.id}
               folderId={r.picked?.id}
@@ -496,6 +561,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
                   })().catch((err: Error) => dialogs.notify(err.message)),
               }}
             />
+            <p className="side-tip">Right-click anything for options.</p>
           </aside>
           <div className="resizer" role="separator" aria-orientation="vertical" aria-label="Resize library" onPointerDown={startResize} onDoubleClick={() => setSideW(17.5)} />
           <main className="editor">
