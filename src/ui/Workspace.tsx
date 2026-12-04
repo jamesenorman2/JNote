@@ -96,6 +96,20 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   const [sharing, setSharing] = useState<{ folder?: NodeRec } | null>(null);
   const [historyFor, setHistoryFor] = useState<string | null>(null);
   const [find, setFind] = useState<{ tab?: 'search' | 'tags' | 'todos'; tag?: string } | null>(null);
+  const [sideOpen, setSideOpen] = useState(() => localStorage.getItem('jnote.side') !== '0');
+  const [sideW, setSideW] = useState(() => Math.min(30, Math.max(13, Number(localStorage.getItem('jnote.sideW')) || 17.5)));
+  const [resizing, setResizing] = useState(false);
+  useEffect(() => { localStorage.setItem('jnote.side', sideOpen ? '1' : '0'); }, [sideOpen]);
+  useEffect(() => { localStorage.setItem('jnote.sideW', String(sideW)); }, [sideW]);
+  const startResize = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 15;
+    setResizing(true);
+    const move = (ev: PointerEvent) => setSideW(Math.min(30, Math.max(13, ev.clientX / rem)));
+    const up = () => { setResizing(false); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
   const [mobilePane, setMobilePane] = useState<'pages' | 'editor'>('pages');
 
   const aliases = useLiveQuery(() => ws.db.aliases(), [ws]);
@@ -137,7 +151,10 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   }, [ws, blobCount]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      if ((e.ctrlKey || e.metaKey) && e.key === '\\') {
+        e.preventDefault();
+        setSideOpen((o) => !o);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setFind({ tab: 'search' });
       } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'n') {
@@ -254,6 +271,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   return (
     <div className="shell workspace">
       <header>
+        <button className="ghost side-toggle" aria-pressed={sideOpen} title="Show or hide the library (Ctrl+\\)" onClick={() => setSideOpen((o) => !o)}>{sideOpen ? 'Hide library' : 'Show library'}</button>
         <span className="brand">JNote</span>
         <span className="grow" />
         <SyncBadge status={status} onSignIn={() => session.auth.signIn().then(() => ws.engine.sync()).catch(() => {})} />
@@ -366,7 +384,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
           )}
         </main>
       ) : (
-        <div className={`body pane-${mobilePane}`}>
+        <div className={`body pane-${mobilePane}${sideOpen ? '' : ' side-hidden'}${resizing ? ' resizing' : ''}`} style={{ ['--side-w' as string]: `${sideW}rem` }}>
           <aside className="pages library" aria-label="Library">
             <div className="side-actions">
               <button className="add-page" onClick={() => void addPage()} title={r.folder ? `Add a page to ${r.folder.name}` : 'Add a page'}>
@@ -419,6 +437,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
               }}
             />
           </aside>
+          <div className="resizer" role="separator" aria-orientation="vertical" aria-label="Resize library" onPointerDown={startResize} onDoubleClick={() => setSideW(17.5)} />
           <main className="editor">
             <div className="pagebar">
               <button className="back" onClick={() => setMobilePane('pages')}>‹ Library</button>

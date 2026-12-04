@@ -80,8 +80,8 @@
 - Drag and drop (desktop mouse): drag a page row to reorder (`Repo.placePage`, `moveTo` in `model/order.ts`), or onto a section tab to move it. The Page menu does the same on touch screens.
 
 ## Theme (dark redesign)
-- The app is always dark (supersedes the earlier pure black-and-white rule). All colours are CSS tokens at the top of `src/ui/styles.css`
-  (`--bg` < `--panel` < `--raised`, `--line`, `--fg`, `--muted`, one `--accent`, semantic `--danger/--ok/--warn`). Components use tokens only; never hard-code colours.
+- The app is always dark: true OLED black canvas (`--bg #000`) with layered charcoal surfaces. All colours are CSS tokens at the top of `src/ui/styles.css`
+  (`--bg` < `--panel` sidebar/header < `--card` menus/dialogs < `--raised` < `--hover`, hairline `--line`, `--fg`, `--muted`, one `--accent`, semantic `--danger/--ok/--warn`). Components use tokens only; never hard-code colours.
 - Primary actions are accent-filled, secondary are raised-surface buttons, `ghost` is borderless with a hover tint. Printing stays black on white (`@media print`).
 - PWA `theme_color` / `background_color` (vite.config.ts) and `<meta name="theme-color">` match the panel/background colours.
 
@@ -125,3 +125,8 @@
 ## Vocabulary (UI)
 - **Notebook** = top-level folder (book icon, bold, accent), **Folder** = anything inside (folder icon), **Page** (document icon). Folder rows show a page count. Buttons: "＋ Add page", "＋ Notebook".
   Storage unchanged; this is wording and icons only (`Outline.tsx`, `NotebookIcon/FolderIcon/PageIcon`).
+
+## Premium UI pass 1 (James chose: pure black, two passes, sidebar open by default)
+- Library sidebar collapses (header "Hide/Show library" button or Ctrl+\\, `jnote.side`) and is drag-resizable (`.resizer`, `jnote.sideW`, double-click resets); phones keep pane switching.
+- Pictures: framed (`.prose img`), hover ring, click opens `.lightbox` (Esc closes); dragging files over a page shows the `.dropzone` "Drop to attach" overlay (PageEditor).
+- All controls ease between states (`--ease`), buttons press-scale, `prefers-reduced-motion` respected. Pass 2 (planned): OneNote import redesign as a stepper with skeletons, progress and success/error cards.

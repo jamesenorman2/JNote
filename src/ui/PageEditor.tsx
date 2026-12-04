@@ -49,6 +49,10 @@ function EditorInner({ ws, pageId, sectionId, title: initialTitle, initialBody }
   const editorRef = useRef<Editor | null>(null);
   const objectUrls = useRef<string[]>([]);
   const titleBox = useRef<HTMLInputElement>(null);
+  const [zoomSrc, setZoomSrc] = useState<string>();
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
+  const hasFiles = (e: React.DragEvent) => [...(e.dataTransfer?.types ?? [])].includes('Files');
   // A brand-new page: put the cursor in the title with the placeholder name selected, so typing replaces it.
   useEffect(() => {
     if (initialTitle === 'Untitled page') { titleBox.current?.focus(); titleBox.current?.select(); }
@@ -120,6 +124,8 @@ function EditorInner({ ws, pageId, sectionId, title: initialTitle, initialBody }
         return true;
       },
       handleDrop: (_view, ev) => {
+        dragDepth.current = 0;
+        setDragging(false);
         const files = [...(ev.dataTransfer?.files ?? [])];
         if (!files.length) return false;
         ev.preventDefault();
@@ -127,6 +133,8 @@ function EditorInner({ ws, pageId, sectionId, title: initialTitle, initialBody }
         return true;
       },
       handleClick: (_view, _pos, ev) => {
+        const img = (ev.target as HTMLElement).closest?.('img');
+        if (img && img.getAttribute('src')) setZoomSrc(img.currentSrc || img.src);
         const href = (ev.target as HTMLElement).closest?.('a')?.getAttribute('href');
         if (!href?.startsWith('_attachments/')) return false;
         ev.preventDefault();
@@ -142,6 +150,13 @@ function EditorInner({ ws, pageId, sectionId, title: initialTitle, initialBody }
   });
 
   editorRef.current = editor;
+
+  useEffect(() => {
+    if (!zoomSrc) return;
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && setZoomSrc(undefined);
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [zoomSrc]);
 
   // Download this page's attachments in the background so they open offline too.
   useEffect(() => {
@@ -162,7 +177,14 @@ function EditorInner({ ws, pageId, sectionId, title: initialTitle, initialBody }
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="editor-pane">
+    <div
+      className="editor-pane"
+      onDragEnter={(e) => { if (hasFiles(e)) { dragDepth.current++; setDragging(true); } }}
+      onDragLeave={(e) => { if (hasFiles(e) && --dragDepth.current <= 0) { dragDepth.current = 0; setDragging(false); } }}
+      onDrop={() => { dragDepth.current = 0; setDragging(false); }}
+    >
+      {dragging && <div className="dropzone"><strong>Drop to attach</strong><span>Pictures appear in the page, other files become links</span></div>}
+      {zoomSrc && <div className="lightbox" role="dialog" aria-label="Picture" onClick={() => setZoomSrc(undefined)}><img src={zoomSrc} alt="" /></div>}
       <input
         ref={titleBox}
         className="title"
