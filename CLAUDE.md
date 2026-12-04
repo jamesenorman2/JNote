@@ -155,3 +155,8 @@
 - `Version.tsx` shows `v<package version> · <git sha>` pinned at the top centre of every screen (`__APP_VERSION__`/`__APP_BUILT__` come from `vite.config.ts`; Vercel supplies the sha). Bump `package.json` version for releases.
 - OneNote pictures are never re-encoded: exporter writes OneNote's raw bytes, importer stores the same Blob, upload sends it unchanged (test: `apply.test.ts` "picture quality").
   Not preserved: on-screen size/crop/rotation set in OneNote, OneNote's own picture OCR text, EMF/WMF pictures show as attached files (browsers cannot display them), ink.
+
+## Header Search and Ask are dropdowns, not pages
+- Search (Ctrl+K, `CommandPalette`) is a small box hanging under the header on the right; it shows no list until you type, then grows with matches (`>` for commands).
+- Ask (`AskView` inside `.drop-panel`) is a small panel in the same spot: question box on top, the conversation grows below it; stays mounted when closed so the chat survives.
+  Opening one closes the other; Esc / clicking outside closes. Neither dims or covers the page. Tags/to-dos/advanced search (`FindView`) is still a full panel via the palette commands.

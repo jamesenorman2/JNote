@@ -222,6 +222,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         setSideOpen((o) => !o);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        setAskOpen(false);
         setPalette((o) => !o);
       } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'n') {
         e.preventDefault(); // Ctrl+N belongs to the browser, so a new page is Alt+N
@@ -344,10 +345,6 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     await printPages(out, (path, sectionId) => ws.attachments.get(path, sectionId));
   }
 
-  const paletteRecent = useMemo(
-    () => [...pinned, ...recent].map((n) => ({ id: n.id, title: n.meta?.title ?? n.name, where: pathTo(ix, n.id).slice(0, -1).map((x) => x.name).join(' › ') })),
-    [pinned, recent, ix],
-  );
   const commands: Command[] = [
     { id: 'new-page', label: 'New page', keys: 'Alt+N', run: () => void addPage() },
     { id: 'new-notebook', label: 'New notebook', run: () => addTopFolder() },
@@ -411,8 +408,8 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         <span className="brand">JNote</span>
         <span className="grow" />
         <SyncBadge status={status} onSignIn={() => session.auth.signIn().then(() => ws.engine.sync()).catch(() => {})} />
-        <button className="ghost" title="Jump to a page or run a command (Ctrl+K)" onClick={() => setPalette(true)}>Search</button>
-        <button className="ghost" title="Ask questions about your notes" onClick={() => { setAskStarted(true); setAskOpen(true); }}>Ask</button>
+        <button className="ghost" title="Jump to a page or run a command (Ctrl+K)" onClick={() => { setAskOpen(false); setPalette((o) => !o); }}>Search</button>
+        <button className="ghost" title="Ask questions about your notes" onClick={() => { setPalette(false); setAskStarted(true); setAskOpen((o) => !o); }}>Ask</button>
         <Menu
           label="More"
           items={[
@@ -427,7 +424,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
       </header>
 
       {palette && (
-        <CommandPalette ws={ws} commands={commands} recent={paletteRecent} onOpenPage={(id) => void openPage(id)} onClose={() => setPalette(false)} />
+        <CommandPalette ws={ws} commands={commands} onOpenPage={(id) => void openPage(id)} onClose={() => setPalette(false)} />
       )}
 
       {find && (
@@ -437,8 +434,10 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
       )}
 
       {askStarted && (
-        <div className="overlay" hidden={!askOpen}>
+        <div className="drop-backdrop" hidden={!askOpen} onMouseDown={(e) => e.target === e.currentTarget && setAskOpen(false)}>
+          <div className="drop-panel">
           <AskView ws={ws} session={session} onOpen={(id) => void openPage(id)} onClose={() => setAskOpen(false)} />
+          </div>
         </div>
       )}
 
