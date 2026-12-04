@@ -443,9 +443,13 @@ export class SyncEngine {
     }
     const renamed = await this.db.nodes.filter((n) => n.kind === 'folder' && n.dirty === 'update').toArray();
     for (const n of renamed) {
-      const f = await this.drive.rename(n.id, n.name);
+      if (isLocalId(n.parentId)) continue; // its new parent is not in Drive yet; next round
+      let f = await this.drive.getFile(n.id);
+      const from = f.parents?.[0];
+      if (from && from !== n.parentId) f = await this.drive.move(n.id, from, n.parentId);
+      if (f.name !== n.name) f = await this.drive.rename(n.id, n.name);
       const cur = await this.db.nodes.get(n.id);
-      if (cur) await this.db.nodes.put({ ...cur, dirty: cur.name === n.name ? undefined : 'update', remoteVersion: f.version, remoteName: n.name });
+      if (cur) await this.db.nodes.put({ ...cur, dirty: cur.name === n.name && cur.parentId === n.parentId ? undefined : 'update', remoteVersion: f.version, remoteName: n.name });
     }
   }
 

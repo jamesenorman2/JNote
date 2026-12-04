@@ -32,7 +32,14 @@ export interface OutlineActions {
 function NameInput({ initial = '', placeholder, onDone }: { initial?: string; placeholder: string; onDone: (name: string | null) => void }) {
   const box = useRef<HTMLInputElement>(null);
   const done = useRef(false);
-  useEffect(() => { box.current?.focus(); box.current?.select(); }, []);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.focus();
+    // On touch screens a fully selected box swallows taps (the cursor can't be placed), so start with the cursor at the end.
+    if (window.matchMedia?.('(pointer: coarse)').matches) el.setSelectionRange(el.value.length, el.value.length);
+    else el.select();
+  }, []);
   const finish = (v: string | null) => { if (done.current) return; done.current = true; onDone(v); };
   return (
     <input

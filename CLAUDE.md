@@ -163,3 +163,8 @@
 
 ## "Add new page" row
 - Every expanded notebook/folder shows "＋ Add new page" as its first child row (`.add-row` in `Outline.tsx`); it creates the page in that folder. Clicking a folder expands it, so the row is always at the top of what you opened.
+
+## Promote / Demote folders
+- Folder menu (right-click / ⋯): **Promote** = move up a level (disabled for notebooks), **Demote** = nest inside the folder shown just above it.
+  `Repo.moveFolder/promoteFolder/demoteFolder/previousSibling`; `SyncEngine.pushFolders` moves dirty folders in Drive (`getFile` → `move` → `rename`); children travel with the folder.
+- Inline name boxes only select-all on mouse devices; on touch the cursor starts at the end (a fully selected box swallowed taps, so the cursor couldn't be placed).

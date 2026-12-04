@@ -499,3 +499,35 @@ describe('merging simultaneous edits', () => {
     expect((await pages()).map((p) => p.meta?.title).sort()).toEqual(['Plan', expect.stringContaining('conflict')].sort());
   });
 });
+
+describe('promote and demote folders', () => {
+  it('moves a folder in Drive with its contents, and back up again', async () => {
+    const a = await repo.createNotebook('Alpha');
+    const b = await repo.createNotebook('Beta');
+    const pg = await repo.createPage(b, 'Note');
+    await repo.setPageBody(pg, 'x\n');
+    await sync();
+    // Beta is the second notebook: demote nests it inside Alpha
+    expect(await repo.demoteFolder(b)).toBe(true);
+    await sync();
+    const alpha = drive.child('root', 'Alpha')!;
+    expect(drive.child('root', 'Beta')).toBeFalsy();
+    const beta = drive.child(alpha.id, 'Beta')!;
+    expect(drive.child(beta.id, 'Note.md')).toBeTruthy();
+    expect((await db.nodes.toArray()).some((x) => x.name === 'Beta' && x.parentId === alpha.id)).toBe(true);
+    // the first folder cannot be demoted, a notebook cannot be promoted
+    expect(await repo.demoteFolder(a)).toBe(false);
+    expect(await repo.promoteFolder(a)).toBe(false);
+    // promote brings it back to the top
+    expect(await repo.promoteFolder(b)).toBe(true);
+    await sync();
+    expect(drive.child('root', 'Beta')).toBeTruthy();
+    expect(drive.child(alpha.id, 'Beta')).toBeFalsy();
+  });
+
+  it('never moves a folder into itself', async () => {
+    const a = await repo.createNotebook('Alpha');
+    const c = await repo.createFolder(a, 'Child', 'section');
+    expect(await repo.moveFolder(a, c)).toBe(false);
+  });
+});

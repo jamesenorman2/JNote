@@ -383,6 +383,9 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         { label: nb ? 'New folder in this notebook' : 'New folder here', onClick: () => addFolder(node) },
         { label: nb ? 'Rename notebook' : 'Rename folder', onClick: () => rename(node.id) },
         'sep',
+        { label: 'Promote (move up a level)', disabled: nb, onClick: () => void ws.repo.promoteFolder(node.id).then((ok) => ok && toasts.ok('Moved up a level')) },
+        { label: 'Demote (put inside the folder above)', onClick: () => void ws.repo.demoteFolder(node.id).then((ok) => { if (ok) toasts.ok('Moved inside the folder above'); else toasts.ok('Nothing above to move into') }) },
+        'sep',
         { label: nb ? 'Delete notebook…' : 'Delete folder…', danger: true, onClick: () => void remove(node.id, nb ? 'notebook' : 'folder', node.name) },
       ];
     }
