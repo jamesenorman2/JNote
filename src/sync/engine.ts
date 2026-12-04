@@ -9,6 +9,7 @@ import {
 import { isLocalId, localId, ulid } from '../lib/id';
 import { ATTACHMENTS_DIR } from '../model/attachments';
 import { APP_DIR, TRASH_DIR, trashProps } from '../model/bin';
+import { merge3 } from './merge';
 import { fileNameFromTitle, isPageFile, parsePage, serializePage, stripExt, uniqueName } from '../model/page';
 import { parseSidecar, serializeSidecar, sidecarFileName, SIDECAR_NAMES } from '../model/sidecar';
 import type { JNoteDB, NodeRec } from '../store/db';
@@ -293,13 +294,42 @@ export class SyncEngine {
     if (existing.remoteVersion === f.version) return; // our own change coming back
     if (existing.dirty === 'trash') return;
     if (existing.dirty === 'update') {
-      await this.conflictCopy(existing, f);
+      if (!(await this.tryMerge(existing, f))) await this.conflictCopy(existing, f);
       return;
     }
     await this.db.nodes.put({ ...existing, parentId, name, remoteVersion: f.version, remoteName: name, remoteParentId: parentId, loaded: false });
   }
 
-  /** Both sides changed the page: keep Drive's version in place and save ours as a separate "(conflict …)" page. */
+  /**
+   * Both sides changed the page. If they changed different parts, combine them (the merged page is then uploaded as our next edit).
+   * Returns false when the same lines clash or there is no common starting text, so the caller keeps both versions instead.
+   */
+  private async tryMerge(existing: NodeRec, remote: DriveFile): Promise<boolean> {
+    const ours = await this.db.bodies.get(existing.id);
+    if (!ours || ours.base === undefined) return false;
+    let theirs;
+    try {
+      theirs = parsePage(await this.drive.downloadText(remote.id));
+    } catch {
+      return false;
+    }
+    const merged = merge3(ours.base, ours.body, theirs.body);
+    if (merged === null) return false;
+    const tags = [...new Set([...(existing.meta?.tags ?? []), ...((theirs.meta.tags as string[] | undefined) ?? [])])];
+    await this.db.transaction('rw', this.db.nodes, this.db.bodies, async () => {
+      const cur = await this.db.nodes.get(existing.id);
+      if (!cur) return;
+      await this.db.bodies.put({ id: existing.id, body: merged, rev: ours.rev + 1, base: theirs.body });
+      await this.db.nodes.put({
+        ...cur, meta: { ...cur.meta, ...(tags.length ? { tags } : {}), modified: new Date().toISOString() },
+        remoteVersion: remote.version, remoteParentId: remote.parents?.[0] ?? cur.remoteParentId, dirty: 'update',
+      });
+    });
+    this.notice(`"${existing.meta?.title ?? existing.name}" was edited here and elsewhere. The two sets of changes were combined.`);
+    return true;
+  }
+
+  /** Both sides changed the same lines: keep Drive's version in place and save ours as a separate "(conflict …)" page. */
   private async conflictCopy(existing: NodeRec, remote: DriveFile): Promise<void> {
     const body = await this.db.bodies.get(existing.id);
     const title = `${existing.meta?.title ?? existing.name} (conflict ${this.now().toISOString().slice(0, 10)})`;
@@ -382,7 +412,7 @@ export class SyncEngine {
       if (needsId) meta.id = ulid(); // pages written by other tools get a stable id, written back on next sync
       if (!meta.title) meta.title = stripExt(cur.name);
       const old = await this.db.bodies.get(id);
-      await this.db.bodies.put({ id, body: parsed.body, rev: (old?.rev ?? 0) + 1 });
+      await this.db.bodies.put({ id, body: parsed.body, rev: (old?.rev ?? 0) + 1, base: parsed.body });
       await this.db.nodes.put({ ...cur, meta, loaded: true, dirty: needsId ? 'update' : undefined });
     });
     await this.refreshPending();
@@ -466,7 +496,7 @@ export class SyncEngine {
         if (!(e instanceof DriveError && e.status === 404)) throw e;
       }
       if (!remote || remote.trashed) return void (await recreate());
-      if (remote.version !== n.remoteVersion) return void (await this.conflictCopy(n, remote));
+      if (remote.version !== n.remoteVersion) return void ((await this.tryMerge(n, remote)) || (await this.conflictCopy(n, remote)));
       from = remote.parents?.[0];
       f = await this.drive.updateTextFile(n.id, content);
       if (from && from !== n.parentId) {
@@ -481,6 +511,7 @@ export class SyncEngine {
     const curBody = (await this.db.bodies.get(n.id))?.body ?? '';
     const edited = cur.meta?.modified !== n.meta?.modified || cur.name !== n.name || curBody !== body;
     await this.db.nodes.put({ ...cur, remoteVersion: f.version, remoteName: n.name, remoteParentId: n.parentId, dirty: edited ? 'update' : undefined });
+    await this.db.bodies.update(n.id, { base: body });
   }
 
   /** A moved page takes its `_attachments/<page id>` folder along to the new section. */
@@ -501,6 +532,7 @@ export class SyncEngine {
       const body = (await this.db.bodies.get(n.id))?.body ?? '';
       const f = await this.drive.createTextFile(n.parentId, `${n.name}.md`, serializePage(n.meta ?? {}, body));
       await this.db.replaceId(n.id, f.id, { dirty: undefined, remoteVersion: f.version, remoteName: n.name, remoteParentId: n.parentId });
+      await this.db.bodies.update(f.id, { base: body });
       // The user may have kept typing while the upload was in flight: if so, that text still has to be sent.
       const cur = await this.db.nodes.get(f.id);
       const curBody = (await this.db.bodies.get(f.id))?.body ?? '';

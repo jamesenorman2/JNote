@@ -467,3 +467,35 @@ describe('pinning', () => {
     expect(drive.text(pg.id)).not.toContain('pinned');
   });
 });
+
+describe('merging simultaneous edits', () => {
+  it('combines edits to different paragraphs instead of making a conflict copy', async () => {
+    const nb = drive.addFolder('root', 'Work');
+    const sec = drive.addFolder(nb, 'Plans');
+    const text = (a: string, b: string) => `---\nid: M1\ntitle: Plan\n---\n${a}\n\nmiddle\n\n${b}\n`;
+    const pid = drive.addFile(sec, 'Plan.md', text('top one', 'bottom one'));
+    await sync();
+    const pg = await pageByTitle('Plan');
+    await repo.setPageBody(pg.id, 'top LOCAL\n\nmiddle\n\nbottom one\n');
+    drive.edit(pid, text('top one', 'bottom REMOTE'));
+    await sync();
+    const all = await pages();
+    expect(all).toHaveLength(1); // no "(conflict …)" copy
+    const merged = await body(all[0].id);
+    expect(merged).toContain('top LOCAL');
+    expect(merged).toContain('bottom REMOTE');
+    expect(drive.text(pid)).toContain('top LOCAL');
+    expect(drive.text(pid)).toContain('bottom REMOTE');
+  });
+  it('still keeps both versions when the same lines clash', async () => {
+    const nb = drive.addFolder('root', 'Work');
+    const sec = drive.addFolder(nb, 'Plans');
+    const pid = drive.addFile(sec, 'Plan.md', '---\nid: M2\ntitle: Plan\n---\nbudget 10\n');
+    await sync();
+    const pg = await pageByTitle('Plan');
+    await repo.setPageBody(pg.id, 'budget 11\n');
+    drive.edit(pid, '---\nid: M2\ntitle: Plan\n---\nbudget 12\n');
+    await sync();
+    expect((await pages()).map((p) => p.meta?.title).sort()).toEqual(['Plan', expect.stringContaining('conflict')].sort());
+  });
+});

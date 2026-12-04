@@ -141,3 +141,8 @@
   on empty sidebar space: New notebook, Collapse all, Expand all. One `menuFor(node)` in `Workspace` feeds both; `ContextMenu.tsx` renders it. Alt+N still makes a page in the current folder.
 - Ctrl+K = `CommandPalette` (type to jump to a page, `>` for commands); advanced search/tags/to-dos are commands. Esc closes any full-screen panel; Back closes it too.
 - `toasts` (`src/ui/toasts.ts`, `ToastHost`) are non-blocking messages; `useAction` ignores double clicks on async buttons. Not yet applied everywhere.
+
+## Icons and merging
+- App icon (`public/icon.svg`, PNGs `icon-192/512`, `apple-touch-icon`, `favicon-32`): black square with a white notepad, black and white only. In-app icons are white/grey (accent blue is for focus/selection only).
+- Simultaneous edits: `src/sync/merge.ts` `merge3(base, ours, theirs)` (line-based; null when the same lines clash). The engine keeps `BodyRec.base` (Drive's last text) and `tryMerge` combines
+  changes to different parts; only clashing lines produce a "(conflict)" copy.

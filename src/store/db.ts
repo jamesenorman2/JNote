@@ -35,6 +35,8 @@ export interface BodyRec {
   body: string;
   /** Bumped only when the body changes from outside the editor (remote edit), so the editor knows to reload. */
   rev: number;
+  /** The text as Drive last had it (what both sides started from), used to merge simultaneous edits. */
+  base?: string;
 }
 
 /** Text pulled out of an attachment so it can be searched. `text` is empty when nothing could be read. */
