@@ -3,6 +3,8 @@
 One-off migration. Read-only on the OneNote side.
 
 ## 1. Export (Windows PC with desktop OneNote)
+0. Get the script onto the PC: on GitHub open the JNote repository > Code > Download ZIP, unzip it, and find `tools\onenote-export\Export-OneNote.ps1`.
+   This needs the desktop OneNote that comes with Microsoft 365 / Office, not the "OneNote for Windows 10" Store app.
 1. Open OneNote desktop and open the notebooks you want (File > Info > Open). Let them finish syncing.
 2. Start with one small notebook as a trial.
 3. In PowerShell (Windows PowerShell 5.1 is fine):

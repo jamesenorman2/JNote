@@ -150,3 +150,8 @@
 ## Inline naming (no popups for notebooks/folders)
 - New notebook / new folder add an empty row in the tree with a focused text box (`NameInput` in `Outline.tsx`; Enter or click-away saves, Esc cancels); folder rename is inline too.
   State is `draft` / `renamingId` in `Workspace`. Page rename = focus the page title. `dialogs` is still used for confirms (delete) and notices.
+
+## Version label and picture fidelity
+- `Version.tsx` shows `v<package version> · <git sha>` pinned at the top centre of every screen (`__APP_VERSION__`/`__APP_BUILT__` come from `vite.config.ts`; Vercel supplies the sha). Bump `package.json` version for releases.
+- OneNote pictures are never re-encoded: exporter writes OneNote's raw bytes, importer stores the same Blob, upload sends it unchanged (test: `apply.test.ts` "picture quality").
+  Not preserved: on-screen size/crop/rotation set in OneNote, OneNote's own picture OCR text, EMF/WMF pictures show as attached files (browsers cannot display them), ink.

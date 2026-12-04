@@ -35,6 +35,20 @@ beforeEach(() => {
   drive = new FakeDrive();
 });
 
+describe('picture quality', () => {
+  it('stores each picture byte for byte, with no re-encoding or resizing', async () => {
+    const bytes = new Uint8Array(4096).map((_, i) => (i * 37 + 11) % 256); // stands in for a real PNG
+    const withBytes: DumpSource = { ...src, binary: async (pid, cb) => (pid === '{p1}' && cb === '{cb1}' ? new Blob([bytes], { type: 'image/png' }) : undefined) };
+    const given: Blob[] = [];
+    const store = { addForPageId: async (_p: string, data: Blob, name: string) => { given.push(data); return name; } };
+    await runImport(db, store, withBytes, { rootId: 'root' });
+    expect(given).toHaveLength(1);
+    expect(given[0].type).toBe('image/png');
+    const read = (b: Blob) => new Promise<Uint8Array>((res, rej) => { const f = new FileReader(); f.onload = () => res(new Uint8Array(f.result as ArrayBuffer)); f.onerror = () => rej(f.error); f.readAsArrayBuffer(b); });
+    expect(await read(given[0])).toEqual(bytes);
+  });
+});
+
 describe('runImport', () => {
   it('imports the tree, keeps order and levels, and reports the page missing from the export', async () => {
     const att = new Attachments(db, drive);

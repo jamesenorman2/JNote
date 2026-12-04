@@ -418,3 +418,8 @@ button:active:not(:disabled) { transform: scale(.97); }
 .menu-pop.ctx { min-width: 13rem; }
 .name-input { flex: 1; min-width: 0; font: inherit; font-size: .93rem; font-weight: 600; color: var(--fg); background: var(--raised); border: 1px solid var(--accent); border-radius: 6px; padding: .2rem .45rem; outline: 0; box-shadow: 0 0 0 3px var(--accent-soft); }
 .name-input::placeholder { color: var(--muted); font-weight: 400; }
+
+/* Version label: pinned top centre on every screen */
+.app-version { position: fixed; z-index: 130; top: .5rem; left: 50%; transform: translateX(-50%); font-size: .72rem; color: var(--muted); opacity: .8; letter-spacing: .02em; pointer-events: none; white-space: nowrap; }
+@media (max-width: 760px) { .app-version { top: 1px; font-size: .62rem; opacity: .6; } }
+@media print { .app-version { display: none; } }
