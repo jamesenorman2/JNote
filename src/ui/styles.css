@@ -123,7 +123,7 @@ button.ghost:hover:not(:disabled) { background: var(--hover); }
 .dot { width: .45rem; height: .45rem; border-radius: 50%; background: var(--warn); flex: none; }
 .editor { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
 .editor .back { display: none; }
-.pagebar { display: flex; align-items: center; gap: .25rem; padding: .4rem .9rem 0; min-height: 2.4rem; }
+.pagebar { display: flex; align-items: center; gap: .25rem; padding: .4rem 1.4rem 0; min-height: 2.4rem; }
 .pagebar button.ghost { color: var(--muted); }
 .pagebar button.ghost:hover:not(:disabled) { color: var(--fg); }
 .editor-empty { padding: 2.5rem 2rem; max-width: 30rem; }
@@ -133,7 +133,7 @@ button.ghost:hover:not(:disabled) { background: var(--hover); }
 .editor-pane { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .title {
   font: inherit; font-size: 2rem; font-weight: 700; letter-spacing: -.025em; line-height: 1.2; border: 0; outline: 0; background: none; color: var(--fg);
-  padding: 1.1rem 1.5rem .35rem; width: 100%; max-width: 62rem; margin-inline: auto;
+  padding: 1.1rem 2rem .35rem; width: 100%;
 }
 .title::placeholder { color: var(--line-strong); }
 .toolbar { display: flex; flex-wrap: wrap; gap: 2px; padding: .35rem 1.2rem; border-bottom: 1px solid var(--line); align-items: center; }
@@ -141,8 +141,8 @@ button.ghost:hover:not(:disabled) { background: var(--hover); }
 .toolbar button:hover:not(:disabled) { background: var(--hover); color: var(--fg); }
 .toolbar button.on { background: var(--accent-soft); color: var(--accent-strong); }
 .toolbar .sep { width: 1px; height: 1.2rem; background: var(--line-strong); margin: 0 .4rem; }
-.editor-content { flex: 1; overflow-y: auto; }
-.prose { padding: 1.1rem 1.5rem 5rem; outline: 0; min-height: 60vh; line-height: 1.7; font-size: 1.04rem; max-width: 62rem; margin-inline: auto; width: 100%; color: var(--fg); }
+.editor-content { flex: 1; overflow-y: auto; display: flex; flex-direction: column; min-height: 0; }
+.prose { padding: .6rem 2rem 6rem; outline: 0; flex: 1; line-height: 1.7; font-size: 1.04rem; width: 100%; color: var(--fg); cursor: text; }
 .prose > :first-child { margin-top: 0; }
 .prose h1, .prose h2, .prose h3 { letter-spacing: -.01em; line-height: 1.3; margin: 1.4em 0 .4em; }
 .prose h1 { font-size: 1.65rem; } .prose h2 { font-size: 1.35rem; } .prose h3 { font-size: 1.1rem; }
@@ -173,7 +173,7 @@ input[type='checkbox'] { accent-color: var(--accent); }
 input:focus-visible, select:focus-visible { outline-offset: 0; }
 
 /* Keep the controls above the text lined up with it instead of drifting to the far edge of a wide screen */
-.editor > .pagebar, .editor-pane > .toolbar, .editor-pane > .tagbar, .editor-pane > .flowbar { max-width: 62rem; width: 100%; margin-inline: auto; }
+
 
 /* Phone / narrow screens: one pane at a time */
 @media (max-width: 760px) {
@@ -204,7 +204,7 @@ input:focus-visible, select:focus-visible { outline-offset: 0; }
 .import ul.plain { list-style: none; padding: 0; }
 .import progress { width: 100%; accent-color: var(--accent); }
 .import .report { white-space: pre-wrap; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: .8rem; font-size: .85rem; }
-.tagbar { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; padding: 0 1.5rem .5rem; }
+.tagbar { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; padding: 0 2rem .5rem; }
 .tagbar .chip { background: var(--accent-soft); color: var(--accent-strong); border-radius: 999px; padding: .08rem .25rem .08rem .7rem; font-size: .82rem; }
 .tagbar .chip button { background: none; border: 0; padding: 0 .4rem; cursor: pointer; color: inherit; opacity: .7; }
 .tagbar .chip button:hover { opacity: 1; }
@@ -377,3 +377,15 @@ button:active:not(:disabled) { transform: scale(.97); }
 }
 /* Typing areas show the caret, not a ring */
 .prose:focus-visible, .title:focus-visible, .block-prose:focus-visible, .editor-content :focus-visible, .tagbar input:focus-visible { outline: 0; box-shadow: none; }
+
+/* Whole page is the writing surface; formatting lives in a quiet bar along the bottom */
+.bottombar {
+  display: flex; align-items: center; gap: .5rem; padding: .15rem .9rem; border-top: 1px solid var(--line); background: var(--panel);
+  opacity: .55; transition: opacity .2s var(--ease);
+}
+.bottombar:hover, .bottombar:focus-within, .editor-pane:focus-within .bottombar { opacity: 1; }
+.bottombar .toolbar { padding: 0; border: 0; font-size: .86rem; }
+.bottombar .toolbar button { padding: .2rem .45rem; min-width: 1.8rem; }
+.bottombar > .ghost { font-size: .84rem; color: var(--muted); }
+.bottombar > .ghost:hover:not(:disabled) { color: var(--fg); }
+@media (max-width: 760px) { .prose { padding: .5rem 1rem 5rem; } .title { padding-inline: 1rem; } .tagbar { padding-inline: 1rem; } .bottombar { overflow-x: auto; } }

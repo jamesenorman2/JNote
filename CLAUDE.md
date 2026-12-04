@@ -130,3 +130,8 @@
 - Library sidebar collapses (header "Hide/Show library" button or Ctrl+\\, `jnote.side`) and is drag-resizable (`.resizer`, `jnote.sideW`, double-click resets); phones keep pane switching.
 - Pictures: framed (`.prose img`), hover ring, click opens `.lightbox` (Esc closes); dragging files over a page shows the `.dropzone` "Drop to attach" overlay (PageEditor).
 - All controls ease between states (`--ease`), buttons press-scale, `prefers-reduced-motion` respected. Pass 2 (planned): OneNote import redesign as a stepper with skeletons, progress and success/error cards.
+
+## Page surface and Back button
+- The whole editor area is the writing surface (`.prose` fills the pane; click anywhere and type). Formatting toolbar + Flow⇄Canvas live in a quiet `.bottombar` (canvas pages too).
+- Back/Forward: `Workspace` pushes a history entry per page opened (`{jn:1,page:<meta id>}`) and one per open panel (`ov:1`); popstate restores the page or closes the panel.
+  Blank renders (page briefly not found while data reloads) must never be recorded (this once truncated forward history).

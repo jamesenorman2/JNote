@@ -200,12 +200,12 @@ function EditorInner({ ws, pageId, sectionId, title: initialTitle, initialBody }
         onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), editor?.commands.focus('start'))}
       />
       <TagBar ws={ws} pageId={pageId} />
-      <div className="canvasbar flowbar">
+      <EditorContent editor={editor} className="editor-content" />
+      <div className="bottombar">
+        {editor && <Toolbar editor={editor} onFiles={insertFiles} />}
         <span className="grow" />
         <button className="ghost" title="Place text boxes anywhere on the page" onClick={() => void flush().then(() => ws.repo.setPageLayout(idRef.current, 'canvas'))}>Flow ⇄ Canvas</button>
       </div>
-      {editor && <Toolbar editor={editor} onFiles={insertFiles} />}
-      <EditorContent editor={editor} className="editor-content" />
     </div>
   );
 }

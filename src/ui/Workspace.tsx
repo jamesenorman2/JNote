@@ -120,6 +120,66 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
 
   useEffect(() => localStorage.setItem(NAV_KEY, JSON.stringify(nav)), [nav]);
 
+  // ---- Back button: step back through pages and close panels, instead of leaving the app ----------------
+  const overlayOpen = !!(find || askOpen || showBin || importing || showCapture || sharing || historyFor || aiFor || moving);
+  const overlayRef = useRef(false);
+  overlayRef.current = overlayOpen;
+  const pageKey = r.page ? (r.page.meta?.id ?? r.page.id) : '';
+  const lastKey = useRef<string | null>(null);
+  const skipPop = useRef(false);
+  const ovPushed = useRef(false);
+  const ixRef = useRef(ix);
+  ixRef.current = ix;
+  const closeAll = () => {
+    setFind(null); setAskOpen(false); setShowBin(false); setImporting(false); setShowCapture(false);
+    setSharing(null); setHistoryFor(null); setAiFor(null); setMoving(false);
+  };
+  const closeAllRef = useRef(closeAll);
+  closeAllRef.current = closeAll;
+
+  useEffect(() => {
+    if (!pageKey) return; // the page is briefly not found while data reloads: not a navigation
+    const entry = { jn: 1, page: pageKey };
+    // Already on the history entry for this page (we got here with Back/Forward): nothing to record.
+    if (lastKey.current !== null && history.state?.jn && !history.state.ov && history.state.page === pageKey) { lastKey.current = pageKey; return; }
+    if (lastKey.current === null) history.replaceState(entry, ''); // first page shown: this is the starting entry
+    else if (pageKey !== lastKey.current) {
+      if (ovPushed.current && history.state?.ov) { history.replaceState(entry, ''); ovPushed.current = false; } // a panel's entry becomes the page's
+      else history.pushState(entry, '');
+    }
+    lastKey.current = pageKey;
+  }, [pageKey]);
+
+  useEffect(() => {
+    if (overlayOpen && !ovPushed.current) {
+      history.pushState({ jn: 1, ov: 1, page: lastKey.current ?? '' }, '');
+      ovPushed.current = true;
+    } else if (!overlayOpen && ovPushed.current) {
+      ovPushed.current = false;
+      if (history.state?.ov) { skipPop.current = true; history.back(); }
+    }
+  }, [overlayOpen]);
+
+  useEffect(() => {
+    const onPop = (e: PopStateEvent) => {
+      if (skipPop.current) { skipPop.current = false; return; }
+      if (overlayRef.current) { ovPushed.current = false; closeAllRef.current(); return; } // Back closes the open panel first
+      const target = (e.state as { page?: string } | null)?.page ?? '';
+      if (target === (lastKey.current ?? '')) return;
+      if (!target) {
+        setNav((n) => ({ ...n, page: undefined }));
+      } else {
+        const node = [...ixRef.current.byId.values()].find((n) => n.kind === 'page' && (n.meta?.id === target || n.id === target));
+        if (!node) return;
+        const path = pathTo(ixRef.current, node.id).slice(0, -1).map((x) => x.id);
+        setNav((n) => ({ open: [...new Set([...n.open, ...path])], folder: n.folder, page: node.id }));
+      }
+      setMobilePane(target ? 'editor' : 'pages');
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
   // Once the first sync has settled, quietly fetch the documents pages refer to (made on other devices), so search covers them too.
   const settled = status.state === 'idle' && !status.loading;
   const prefetched = useRef(false);

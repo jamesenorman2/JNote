@@ -203,17 +203,18 @@ export function CanvasPage({ ws, pageId, sectionId, title: initialTitle, initial
         }}
       />
       <TagBar ws={ws} pageId={pageId} />
-      <div className="canvasbar">
-        {active ? <Toolbar editor={active} onFiles={(f) => void ui.insert(active, f)} /> : <span className="muted pad">Click a text box to format it.</span>}
-        <button className="ghost" onClick={addBox}>＋ Text box</button>
-        <button className="ghost" title="Turn this page back into a normal page" onClick={() => void flush().then(() => ws.repo.setPageLayout(idRef.current, 'flow'))}>Canvas ⇄ Flow</button>
-      </div>
       <div className="canvas">
         <div ref={surface} className="csurface" style={narrow ? undefined : { width: (extent.x + 200) * k, height: (extent.y + 300) * k }}>
           {shown.map((it) => (
             <Block key={it.key} item={it} stacked={narrow} k={k} focus={focusKey === it.key} ui={ui} onMd={onMd} onBox={onBox} onDelete={onDelete} onActive={setActive} />
           ))}
         </div>
+      </div>
+      <div className="bottombar">
+        {active ? <Toolbar editor={active} onFiles={(f) => void ui.insert(active, f)} /> : <span className="muted pad">Click a text box to format it.</span>}
+        <span className="grow" />
+        <button className="ghost" onClick={addBox}>＋ Text box</button>
+        <button className="ghost" title="Turn this page back into a normal page" onClick={() => void flush().then(() => ws.repo.setPageLayout(idRef.current, 'flow'))}>Canvas ⇄ Flow</button>
       </div>
     </div>
   );
