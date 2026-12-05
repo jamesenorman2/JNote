@@ -51,19 +51,31 @@ function useSyncStatus(ws: Workspace): SyncStatus {
   );
 }
 
-function SyncBadge({ status, onSignIn }: { status: SyncStatus; onSignIn: () => void }) {
+function clock(t?: number): string {
+  return t ? new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+}
+
+function SyncBadge({ status, onSignIn, onRetry }: { status: SyncStatus; onSignIn: () => void; onRetry: () => void }) {
   const { state, pending, loading } = status;
+  const waiting = pending ? ` · ${pending} waiting` : '';
   if (state === 'auth')
     return (
-      <button className="badge warn" onClick={onSignIn}>
-        Sign in to sync{pending ? ` · ${pending} waiting` : ''}
+      <button className="badge warn" onClick={onSignIn} title="Your changes are saved on this device and will upload after you sign in">
+        Sign in to sync{waiting}
       </button>
     );
-  if (state === 'offline') return <span className="badge warn">Offline{pending ? ` · ${pending} waiting` : ''}</span>;
-  if (state === 'error') return <span className="badge bad" title={status.message}>Sync problem</span>;
+  if (state === 'offline') return <span className="badge warn" title="Changes are saved on this device and upload when you are back online">Offline{waiting} · saved on this device</span>;
+  if (state === 'error')
+    return (
+      <span className="badge bad syncerr" role="alert">
+        <span className="syncerr-msg" title={status.message}>Sync problem{status.message ? `: ${status.message}` : ''}</span>
+        {pending ? ` · ${pending} waiting` : ''}
+        <button className="ghost" onClick={onRetry}>Retry</button>
+      </span>
+    );
   if (loading > 0) return <span className="badge">Downloading {loading} page{loading === 1 ? '' : 's'}…</span>;
-  if (state === 'syncing' || pending > 0) return <span className="badge">Saving…</span>;
-  return <span className="badge ok">Synced ✓</span>;
+  if (state === 'syncing' || pending > 0) return <span className="badge" title="Saved on this device, uploading to Drive">Saved here · uploading{pending ? ` (${pending})` : '…'}</span>;
+  return <span className="badge ok" title="Everything is saved in Google Drive">Saved to Drive{status.lastSync ? ` · ${clock(status.lastSync)}` : ' ✓'}</span>;
 }
 
 export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; session: Session; onSignOut: () => void }) {
@@ -72,6 +84,13 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   // A silent token refresh needs a popup, which the browser only allows from a click or key press:
   // when sync is waiting for sign-in, the next interaction anywhere retries it, so no badge click is needed.
   const needsAuth = status.state === 'auth';
+  // Warn before closing the tab while changes have not reached Drive yet (they are safe on this device, but not elsewhere).
+  useEffect(() => {
+    if (!status.pending) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [status.pending]);
   useEffect(() => {
     if (!needsAuth) return;
     let tried = false;
@@ -410,7 +429,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         <button className="ghost side-toggle" aria-pressed={sideOpen} title="Show or hide the library (Ctrl+\\)" onClick={() => setSideOpen((o) => !o)}>{sideOpen ? 'Hide library' : 'Show library'}</button>
         <span className="brand">JNote</span>
         <span className="grow" />
-        <SyncBadge status={status} onSignIn={() => session.auth.signIn().then(() => ws.engine.sync()).catch(() => {})} />
+        <SyncBadge status={status} onSignIn={() => session.auth.signIn().then(() => ws.engine.sync()).catch(() => {})} onRetry={() => void ws.engine.sync()} />
         <button className="ghost" title="Jump to a page or run a command (Ctrl+K)" onClick={() => { setAskOpen(false); setPalette((o) => !o); }}>Search</button>
         <button className="ghost" title="Ask questions about your notes" onClick={() => { setPalette(false); setAskStarted(true); setAskOpen((o) => !o); }}>Ask</button>
         <Menu

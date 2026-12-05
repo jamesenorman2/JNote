@@ -27,7 +27,9 @@ export function PageEditor({ ws, pageId }: { ws: Workspace; pageId: string }) {
   }, [ws, pageId, node?.loaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!node) return null;
-  if (!node.loaded || !bodyRec) {
+  // A page whose text is being refreshed from Drive keeps showing the text we have (the editor updates in place);
+  // "Loading…" is only for a page we have never had.
+  if (!bodyRec) {
     return <div className="editor-empty muted">{loadError ? `Couldn't load this page (${loadError}). It will retry when you're online.` : 'Loading…'}</div>;
   }
   // `rev` only changes when the page was edited elsewhere, so the editor reloads then and not while you type.
@@ -37,10 +39,10 @@ export function PageEditor({ ws, pageId }: { ws: Workspace; pageId: string }) {
   if (node.meta?.layout === 'canvas') {
     return <CanvasPage key={`${stableId}:${bodyRec.rev}:c`} ws={ws} pageId={node.id} sectionId={node.parentId} title={node.meta?.title ?? node.name} initialBody={bodyRec.body} initialBoxes={parseBoxes(node.meta?.canvas)} />;
   }
-  return <EditorInner key={`${stableId}:${bodyRec.rev}`} ws={ws} pageId={node.id} sectionId={node.parentId} title={node.meta?.title ?? node.name} initialBody={bodyRec.body} />;
+  return <EditorInner key={stableId} ws={ws} pageId={node.id} sectionId={node.parentId} title={node.meta?.title ?? node.name} initialBody={bodyRec.body} rev={bodyRec.rev} />;
 }
 
-function EditorInner({ ws, pageId, sectionId, title: initialTitle, initialBody }: { ws: Workspace; pageId: string; sectionId: string; title: string; initialBody: string }) {
+function EditorInner({ ws, pageId, sectionId, title: initialTitle, initialBody, rev }: { ws: Workspace; pageId: string; sectionId: string; title: string; initialBody: string; rev: number }) {
   const [title, setTitle] = useState(initialTitle);
   const idRef = useRef(pageId);
   idRef.current = pageId; // follows the node id if sync swaps it; repo methods also resolve stale ids
@@ -150,6 +152,23 @@ function EditorInner({ ws, pageId, sectionId, title: initialTitle, initialBody }
   });
 
   editorRef.current = editor;
+
+  // The page was changed elsewhere (another device, Claude, a restore): show it in place, keeping the cursor where it was,
+  // instead of rebuilding the editor. Skipped while there is unsaved typing here: the sync engine merges that at upload.
+  const shownRev = useRef(rev);
+  useEffect(() => {
+    if (rev === shownRev.current || !editor) return;
+    shownRev.current = rev;
+    if (pendingBody.current !== null) return;
+    const { from, to } = editor.state.selection;
+    editor.commands.setContent(initialBody, { contentType: 'markdown', emitUpdate: false });
+    const max = editor.state.doc.content.size;
+    if (editor.isFocused) editor.commands.setTextSelection({ from: Math.min(from, max), to: Math.min(to, max) });
+  }, [rev]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Likewise a title changed elsewhere.
+  useEffect(() => {
+    if (pendingTitle.current === null) setTitle(initialTitle);
+  }, [initialTitle]);
 
   useEffect(() => {
     if (!zoomSrc) return;

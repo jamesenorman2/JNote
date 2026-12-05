@@ -76,6 +76,9 @@ button.ghost { background: none; border: 1px solid transparent; color: inherit; 
 button.ghost:hover:not(:disabled) { background: var(--hover); }
 .badge { font-size: .76rem; padding: .18rem .6rem; border-radius: 999px; background: var(--raised); border: 1px solid var(--line-strong); color: var(--muted); }
 .badge.warn { background: var(--warn-soft); border-color: rgba(233, 189, 110, .4); color: var(--warn); }
+.badge.syncerr { display: inline-flex; align-items: center; gap: .4rem; max-width: 24rem; }
+.badge.syncerr .syncerr-msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.badge.syncerr button { padding: .05rem .5rem; font-size: .76rem; color: inherit; border: 1px solid currentColor; }
 .badge.bad { background: var(--danger-soft); border-color: rgba(242, 124, 120, .45); color: var(--danger); }
 .notices { background: var(--accent-soft); border-bottom: 1px solid rgba(109, 140, 255, .3); padding: .5rem .9rem; display: flex; gap: .75rem; align-items: center; font-size: .9rem; }
 .notices p { margin: 0; flex: 1; }
