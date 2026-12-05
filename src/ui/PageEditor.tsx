@@ -165,16 +165,20 @@ function EditorInner({ ws, pageId, sectionId, title: initialTitle, initialBody }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Never lose typing: save when the tab is hidden or closed, and when switching pages.
+  // Registered once (an effect without deps re-ran on every render and flushed each keystroke, defeating the debounce).
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
   useEffect(() => {
-    const onHide = () => document.visibilityState === 'hidden' && flush();
+    const save = () => void flushRef.current();
+    const onHide = () => document.visibilityState === 'hidden' && save();
     document.addEventListener('visibilitychange', onHide);
-    window.addEventListener('pagehide', flush);
+    window.addEventListener('pagehide', save);
     return () => {
       document.removeEventListener('visibilitychange', onHide);
-      window.removeEventListener('pagehide', flush);
-      flush();
+      window.removeEventListener('pagehide', save);
+      save();
     };
-  }); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div

@@ -487,6 +487,41 @@ describe('merging simultaneous edits', () => {
     expect(drive.text(pid)).toContain('top LOCAL');
     expect(drive.text(pid)).toContain('bottom REMOTE');
   });
+  it('keeps the other device\'s edit when typing is saved just after it arrived (open page)', async () => {
+    const nb = drive.addFolder('root', 'Work');
+    const sec = drive.addFolder(nb, 'Plans');
+    const text = (a: string, b: string) => `---\nid: M3\ntitle: Plan\n---\n${a}\n\nmiddle\n\n${b}\n`;
+    const pid = drive.addFile(sec, 'Plan.md', text('top one', 'bottom one'));
+    await sync();
+    const pg = await pageByTitle('Plan');
+    drive.edit(pid, text('top one', 'bottom REMOTE'));
+    await engine.sync(); // the pull sees the new version; the open editor has not saved its typing yet
+    await repo.setPageBody(pg.id, 'top LOCAL\n\nmiddle\n\nbottom one\n'); // editor flushes its pending text
+    await sync();
+    const all = await pages();
+    expect(all).toHaveLength(1);
+    expect(drive.text(pid)).toContain('top LOCAL');
+    expect(drive.text(pid)).toContain('bottom REMOTE');
+    expect(await body(all[0].id)).toContain('bottom REMOTE');
+    expect(all[0].loaded).toBe(true);
+  });
+  it('pinning or moving a page that is not downloaded yet never wipes its text in Drive', async () => {
+    const nb = drive.addFolder('root', 'Work');
+    const sec = drive.addFolder(nb, 'Plans');
+    const other = drive.addFolder(nb, 'Other');
+    const pid = drive.addFile(sec, 'Plan.md', '---\nid: M4\ntitle: Plan\n---\nprecious text\n');
+    await engine.sync(); // listed, not downloaded yet (no hydrate)
+    const pg = await pageByTitle('Plan');
+    expect(pg.loaded).toBe(false);
+    await repo.setPagePinned(pg.id, true);
+    await repo.movePage(pg.id, other);
+    await sync();
+    const text = drive.text(pid);
+    expect(text).toContain('precious text');
+    expect(text).toContain('id: M4');
+    expect(text).toContain('pinned: true');
+    expect(drive.files.get(pid)!.parents).toEqual([other]);
+  });
   it('still keeps both versions when the same lines clash', async () => {
     const nb = drive.addFolder('root', 'Work');
     const sec = drive.addFolder(nb, 'Plans');
