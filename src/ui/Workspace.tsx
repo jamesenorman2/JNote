@@ -51,19 +51,31 @@ function useSyncStatus(ws: Workspace): SyncStatus {
   );
 }
 
-function SyncBadge({ status, onSignIn }: { status: SyncStatus; onSignIn: () => void }) {
+function clock(t?: number): string {
+  return t ? new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+}
+
+function SyncBadge({ status, onSignIn, onRetry }: { status: SyncStatus; onSignIn: () => void; onRetry: () => void }) {
   const { state, pending, loading } = status;
+  const waiting = pending ? ` · ${pending} waiting` : '';
   if (state === 'auth')
     return (
-      <button className="badge warn" onClick={onSignIn}>
-        Sign in to sync{pending ? ` · ${pending} waiting` : ''}
+      <button className="badge warn" onClick={onSignIn} title="Your changes are saved on this device and will upload after you sign in">
+        Sign in to sync{waiting}
       </button>
     );
-  if (state === 'offline') return <span className="badge warn">Offline{pending ? ` · ${pending} waiting` : ''}</span>;
-  if (state === 'error') return <span className="badge bad" title={status.message}>Sync problem</span>;
+  if (state === 'offline') return <span className="badge warn" title="Changes are saved on this device and upload when you are back online">Offline{waiting} · saved on this device</span>;
+  if (state === 'error')
+    return (
+      <span className="badge bad syncerr" role="alert">
+        <span className="syncerr-msg" title={status.message}>Sync problem{status.message ? `: ${status.message}` : ''}</span>
+        {pending ? ` · ${pending} waiting` : ''}
+        <button className="ghost" onClick={onRetry}>Retry</button>
+      </span>
+    );
   if (loading > 0) return <span className="badge">Downloading {loading} page{loading === 1 ? '' : 's'}…</span>;
-  if (state === 'syncing' || pending > 0) return <span className="badge">Saving…</span>;
-  return <span className="badge ok">Synced ✓</span>;
+  if (state === 'syncing' || pending > 0) return <span className="badge" title="Saved on this device, uploading to Drive">Saved here · uploading{pending ? ` (${pending})` : '…'}</span>;
+  return <span className="badge ok" title="Everything is saved in Google Drive">Saved to Drive{status.lastSync ? ` · ${clock(status.lastSync)}` : ' ✓'}</span>;
 }
 
 export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; session: Session; onSignOut: () => void }) {
@@ -72,6 +84,13 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   // A silent token refresh needs a popup, which the browser only allows from a click or key press:
   // when sync is waiting for sign-in, the next interaction anywhere retries it, so no badge click is needed.
   const needsAuth = status.state === 'auth';
+  // Warn before closing the tab while changes have not reached Drive yet (they are safe on this device, but not elsewhere).
+  useEffect(() => {
+    if (!status.pending) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [status.pending]);
   useEffect(() => {
     if (!needsAuth) return;
     let tried = false;
@@ -222,6 +241,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         setSideOpen((o) => !o);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        setAskOpen(false);
         setPalette((o) => !o);
       } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'n') {
         e.preventDefault(); // Ctrl+N belongs to the browser, so a new page is Alt+N
@@ -344,10 +364,6 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     await printPages(out, (path, sectionId) => ws.attachments.get(path, sectionId));
   }
 
-  const paletteRecent = useMemo(
-    () => [...pinned, ...recent].map((n) => ({ id: n.id, title: n.meta?.title ?? n.name, where: pathTo(ix, n.id).slice(0, -1).map((x) => x.name).join(' › ') })),
-    [pinned, recent, ix],
-  );
   const commands: Command[] = [
     { id: 'new-page', label: 'New page', keys: 'Alt+N', run: () => void addPage() },
     { id: 'new-notebook', label: 'New notebook', run: () => addTopFolder() },
@@ -386,6 +402,9 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         { label: nb ? 'New folder in this notebook' : 'New folder here', onClick: () => addFolder(node) },
         { label: nb ? 'Rename notebook' : 'Rename folder', onClick: () => rename(node.id) },
         'sep',
+        { label: 'Promote (move up a level)', disabled: nb, onClick: () => void ws.repo.promoteFolder(node.id).then((ok) => ok && toasts.ok('Moved up a level')) },
+        { label: 'Demote (put inside the folder above)', onClick: () => void ws.repo.demoteFolder(node.id).then((ok) => { if (ok) toasts.ok('Moved inside the folder above'); else toasts.ok('Nothing above to move into') }) },
+        'sep',
         { label: nb ? 'Delete notebook…' : 'Delete folder…', danger: true, onClick: () => void remove(node.id, nb ? 'notebook' : 'folder', node.name) },
       ];
     }
@@ -410,9 +429,9 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         <button className="ghost side-toggle" aria-pressed={sideOpen} title="Show or hide the library (Ctrl+\\)" onClick={() => setSideOpen((o) => !o)}>{sideOpen ? 'Hide library' : 'Show library'}</button>
         <span className="brand">JNote</span>
         <span className="grow" />
-        <SyncBadge status={status} onSignIn={() => session.auth.signIn().then(() => ws.engine.sync()).catch(() => {})} />
-        <button className="ghost" title="Jump to a page or run a command (Ctrl+K)" onClick={() => setPalette(true)}>Search</button>
-        <button className="ghost" title="Ask questions about your notes" onClick={() => { setAskStarted(true); setAskOpen(true); }}>Ask</button>
+        <SyncBadge status={status} onSignIn={() => session.auth.signIn().then(() => ws.engine.sync()).catch(() => {})} onRetry={() => void ws.engine.sync()} />
+        <button className="ghost" title="Jump to a page or run a command (Ctrl+K)" onClick={() => { setAskOpen(false); setPalette((o) => !o); }}>Search</button>
+        <button className="ghost" title="Ask questions about your notes" onClick={() => { setPalette(false); setAskStarted(true); setAskOpen((o) => !o); }}>Ask</button>
         <Menu
           label="More"
           items={[
@@ -427,7 +446,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
       </header>
 
       {palette && (
-        <CommandPalette ws={ws} commands={commands} recent={paletteRecent} onOpenPage={(id) => void openPage(id)} onClose={() => setPalette(false)} />
+        <CommandPalette ws={ws} commands={commands} onOpenPage={(id) => void openPage(id)} onClose={() => setPalette(false)} />
       )}
 
       {find && (
@@ -437,8 +456,10 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
       )}
 
       {askStarted && (
-        <div className="overlay" hidden={!askOpen}>
+        <div className="drop-backdrop" hidden={!askOpen} onMouseDown={(e) => e.target === e.currentTarget && setAskOpen(false)}>
+          <div className="drop-panel">
           <AskView ws={ws} session={session} onOpen={(id) => void openPage(id)} onClose={() => setAskOpen(false)} />
+          </div>
         </div>
       )}
 

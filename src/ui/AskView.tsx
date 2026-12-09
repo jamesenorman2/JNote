@@ -16,7 +16,6 @@ interface Turn {
   error?: string;
 }
 
-const EXAMPLES = ['What did we decide at the last Riverside meeting?', 'Which pages mention the survey, and what is outstanding?', 'Summarise my notes from this week'];
 
 export function AskView({ ws, session, onOpen, onClose }: { ws: Workspace; session: Session; onOpen: (nodeId: string) => void; onClose: () => void }) {
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -83,17 +82,12 @@ export function AskView({ ws, session, onOpen, onClose }: { ws: Workspace; sessi
 
   return (
     <div className="import ask">
-      <header className="import-head">
-        <h2>Ask my notes</h2>
-        <button className="ghost" onClick={onClose}>Close</button>
-      </header>
-      <p className="muted">Claude searches and reads your pages to answer, and links the pages it used. It can propose edits or new pages, but nothing changes until you accept it. Your page text is sent to Claude for each question.</p>
-
-      {turns.length === 0 && (
-        <ul className="plain">
-          {EXAMPLES.map((e) => <li key={e}><button className="hit" onClick={() => void submit(e)}>{e}</button></li>)}
-        </ul>
-      )}
+      <form className="askbox" onSubmit={(e) => { e.preventDefault(); void submit(input); }}>
+        <input className="searchbox" value={input} onChange={(e) => setInput(e.target.value)} placeholder="Ask Claude about your notes" aria-label="Question" disabled={busy} autoFocus />
+        <button type="submit" disabled={busy || !input.trim()}>Ask</button>
+        <button type="button" className="ghost" onClick={onClose}>Close</button>
+      </form>
+      {turns.length === 0 && <p className="muted">Claude reads your pages to answer and links the ones it used. Nothing changes until you accept it. Page text is sent to Claude for each question.</p>}
 
       {turns.map((t, ti) => (
         <section key={ti} className="turn">
@@ -135,10 +129,6 @@ export function AskView({ ws, session, onOpen, onClose }: { ws: Workspace; sessi
         <p className="muted" role="status">{status || 'Working…'} <button className="ghost" onClick={() => abort.current?.abort()}>Stop</button></p>
       )}
       <div ref={end} />
-      <form className="askbox" onSubmit={(e) => { e.preventDefault(); void submit(input); }}>
-        <input className="searchbox" value={input} onChange={(e) => setInput(e.target.value)} placeholder="Ask a question about your notes" aria-label="Question" disabled={busy} autoFocus />
-        <button type="submit" disabled={busy || !input.trim()}>Ask</button>
-      </form>
     </div>
   );
 }

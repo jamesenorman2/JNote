@@ -1,7 +1,7 @@
 import { isLocalId, localId, ulid } from '../lib/id';
 import { fileNameFromTitle, uniqueName, type PageMeta } from '../model/page';
 import { indent, move, moveTo, outdent } from '../model/order';
-import { indexNodes, pagesOf } from '../model/tree';
+import { folderChildren, indexNodes, notebooks, pagesOf } from '../model/tree';
 import type { PageOrderEntry } from '../model/sidecar';
 import { boxesToHeader, canvasToFlow, flowToCanvas, joinBlocks, parseBoxes, splitBlocks, type Box } from '../model/canvas';
 import type { JNoteDB, NodeRec } from './db';
@@ -50,6 +50,45 @@ export class Repo {
     if (clean === node.name) return;
     await this.db.nodes.put({ ...node, name: clean, dirty: node.dirty === 'create' ? 'create' : 'update' });
     this.onChange();
+  }
+
+  /** Move a folder under another parent (never into itself or its own sub-folders). */
+  async moveFolder(id: string, newParentId: string): Promise<boolean> {
+    const node = await this.db.nodes.get(await this.live(id));
+    const parentId = newParentId === this.rootId ? this.rootId : await this.live(newParentId);
+    const parent = parentId === this.rootId ? undefined : await this.db.nodes.get(parentId);
+    if (!node || node.kind !== 'folder' || (!parent && parentId !== this.rootId)) return false;
+    if (node.parentId === parentId || node.id === parentId) return false;
+    for (let p = parent; p; p = await this.db.nodes.get(p.parentId)) if (p.id === node.id) return false;
+    const name = uniqueName(node.name, await this.siblingNames(parentId, node.id));
+    await this.db.nodes.put({ ...node, parentId, name, dirty: node.dirty === 'create' ? 'create' : 'update' });
+    this.onChange();
+    return true;
+  }
+
+  /** One level up: becomes a sibling of its current parent. Not possible for a notebook. */
+  async promoteFolder(id: string): Promise<boolean> {
+    const node = await this.db.nodes.get(await this.live(id));
+    if (!node || node.parentId === this.rootId) return false;
+    const parent = await this.db.nodes.get(node.parentId);
+    return parent ? this.moveFolder(node.id, parent.parentId) : false;
+  }
+
+  /** One level down: nests inside the folder directly above it in the list. Not possible for the first one. */
+  async demoteFolder(id: string): Promise<boolean> {
+    const node = await this.db.nodes.get(await this.live(id));
+    const above = node && (await this.previousSibling(node));
+    return above ? this.moveFolder(node!.id, above.id) : false;
+  }
+
+  /** The folder shown just above this one among its siblings, if any. */
+  async previousSibling(node: NodeRec): Promise<NodeRec | undefined> {
+    const sibs = await this.db.nodes.where('parentId').equals(node.parentId).toArray();
+    const ix = indexNodes(sibs, node.parentId);
+    const container = await this.db.nodes.get(node.parentId);
+    const list = node.parentId === this.rootId ? notebooks(ix) : container ? folderChildren(ix, container) : [];
+    const i = list.findIndex((n) => n.id === node.id);
+    return i > 0 ? list[i - 1] : undefined;
   }
 
   async createPage(containerId: string, title = 'Untitled page'): Promise<string> {

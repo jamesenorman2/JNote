@@ -73,7 +73,7 @@ export function ShareView({ ws, title, what, collect, onClose }: {
           <strong>Link ready</strong>
           <p><a href={made.item.link} target="_blank" rel="noreferrer">{made.item.link}</a></p>
           <div className="row"><button onClick={() => void copy(made.item.link)}>{copied ? 'Copied' : 'Copy link'}</button></div>
-          {made.missing > 0 && <p className="error">{made.missing} page(s) had not finished downloading to this device, so they are NOT in the shared copy. Wait for “Synced”, then share again.</p>}
+          {made.missing > 0 && <p className="error">{made.missing} page(s) had not finished downloading to this device, so they are NOT in the shared copy. Wait for “Saved to Drive”, then share again.</p>}
           {made.skipped.length > 0 && <p className="muted">Not included (too large or not available on this device): {made.skipped.join(', ')}</p>}
         </div>
       )}

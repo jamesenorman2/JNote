@@ -322,7 +322,7 @@ export class SyncEngine {
       await this.db.bodies.put({ id: existing.id, body: merged, rev: ours.rev + 1, base: theirs.body });
       await this.db.nodes.put({
         ...cur, meta: { ...cur.meta, ...(tags.length ? { tags } : {}), modified: new Date().toISOString() },
-        remoteVersion: remote.version, remoteParentId: remote.parents?.[0] ?? cur.remoteParentId, dirty: 'update',
+        remoteVersion: remote.version, remoteParentId: remote.parents?.[0] ?? cur.remoteParentId, dirty: 'update', loaded: true,
       });
     });
     this.notice(`"${existing.meta?.title ?? existing.name}" was edited here and elsewhere. The two sets of changes were combined.`);
@@ -419,6 +419,31 @@ export class SyncEngine {
     if ((await this.db.nodes.get(id))?.dirty === 'update') this.schedulePush(500); // write the new id back promptly
   }
 
+  /** Download a page we only know by name, keeping the local changes made to its details (title, pin) meanwhile. */
+  private async adoptRemoteText(n: NodeRec): Promise<NodeRec | undefined> {
+    let parsed;
+    try {
+      parsed = parsePage(await this.drive.downloadText(n.id));
+    } catch (e) {
+      if (e instanceof DriveError && e.status === 404) return n; // gone from Drive: the normal path recreates it
+      throw e;
+    }
+    let out: NodeRec | undefined;
+    await this.db.transaction('rw', this.db.nodes, this.db.bodies, async () => {
+      const cur = await this.db.nodes.get(n.id);
+      if (!cur) return;
+      const meta = { ...parsed.meta, ...cur.meta };
+      if (parsed.meta.id) meta.id = parsed.meta.id;
+      // The listing only knew the file name; keep the page's real title unless it was renamed here.
+      if (parsed.meta.title && cur.meta?.title === cur.remoteName) meta.title = parsed.meta.title;
+      if (!meta.id) meta.id = ulid();
+      await this.db.bodies.put({ id: n.id, body: parsed.body, rev: 1, base: parsed.body });
+      out = { ...cur, meta, loaded: true };
+      await this.db.nodes.put(out);
+    });
+    return out;
+  }
+
   // ---- push -----------------------------------------------------------------------------
 
   private async push(): Promise<void> {
@@ -443,9 +468,13 @@ export class SyncEngine {
     }
     const renamed = await this.db.nodes.filter((n) => n.kind === 'folder' && n.dirty === 'update').toArray();
     for (const n of renamed) {
-      const f = await this.drive.rename(n.id, n.name);
+      if (isLocalId(n.parentId)) continue; // its new parent is not in Drive yet; next round
+      let f = await this.drive.getFile(n.id);
+      const from = f.parents?.[0];
+      if (from && from !== n.parentId) f = await this.drive.move(n.id, from, n.parentId);
+      if (f.name !== n.name) f = await this.drive.rename(n.id, n.name);
       const cur = await this.db.nodes.get(n.id);
-      if (cur) await this.db.nodes.put({ ...cur, dirty: cur.name === n.name ? undefined : 'update', remoteVersion: f.version, remoteName: n.name });
+      if (cur) await this.db.nodes.put({ ...cur, dirty: cur.name === n.name && cur.parentId === n.parentId ? undefined : 'update', remoteVersion: f.version, remoteName: n.name });
     }
   }
 
@@ -472,13 +501,21 @@ export class SyncEngine {
   }
 
   private async pushOnePage(n: NodeRec): Promise<void> {
+    // Renamed, pinned or moved before its text was ever downloaded: fetch the text first, or the upload would wipe it.
+    if (n.loaded === false && !(await this.db.bodies.get(n.id))) {
+      const fetched = await this.adoptRemoteText(n);
+      if (!fetched) return;
+      n = fetched;
+    }
     const body = (await this.db.bodies.get(n.id))?.body ?? '';
     const content = serializePage(n.meta ?? {}, body);
     const recreate = () => this.db.replaceId(n.id, localId(), { dirty: 'create', remoteVersion: undefined, remoteName: undefined, remoteParentId: undefined });
 
     // Plain edit (same folder, same name): sync() has just pulled, so Drive's version is known to match and a
     // single upload is enough. Anything else (a move or rename, or a page from an older database) checks first.
-    const plain = !!n.remoteParentId && n.remoteParentId === n.parentId && n.name === n.remoteName;
+    // `loaded === false` on an edited page means Drive has a newer version we never showed (it arrived while the
+    // editor still held unsaved typing): never upload blindly over it, check and merge instead.
+    const plain = n.loaded !== false && !!n.remoteParentId && n.remoteParentId === n.parentId && n.name === n.remoteName;
     let from = n.remoteParentId;
     let f: DriveFile;
     if (plain) {
@@ -496,7 +533,8 @@ export class SyncEngine {
         if (!(e instanceof DriveError && e.status === 404)) throw e;
       }
       if (!remote || remote.trashed) return void (await recreate());
-      if (remote.version !== n.remoteVersion) return void ((await this.tryMerge(n, remote)) || (await this.conflictCopy(n, remote)));
+      const unseen = n.loaded === false && (await this.db.bodies.get(n.id))?.base !== undefined;
+      if (remote.version !== n.remoteVersion || unseen) return void ((await this.tryMerge(n, remote)) || (await this.conflictCopy(n, remote)));
       from = remote.parents?.[0];
       f = await this.drive.updateTextFile(n.id, content);
       if (from && from !== n.parentId) {

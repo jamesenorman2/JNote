@@ -487,6 +487,41 @@ describe('merging simultaneous edits', () => {
     expect(drive.text(pid)).toContain('top LOCAL');
     expect(drive.text(pid)).toContain('bottom REMOTE');
   });
+  it('keeps the other device\'s edit when typing is saved just after it arrived (open page)', async () => {
+    const nb = drive.addFolder('root', 'Work');
+    const sec = drive.addFolder(nb, 'Plans');
+    const text = (a: string, b: string) => `---\nid: M3\ntitle: Plan\n---\n${a}\n\nmiddle\n\n${b}\n`;
+    const pid = drive.addFile(sec, 'Plan.md', text('top one', 'bottom one'));
+    await sync();
+    const pg = await pageByTitle('Plan');
+    drive.edit(pid, text('top one', 'bottom REMOTE'));
+    await engine.sync(); // the pull sees the new version; the open editor has not saved its typing yet
+    await repo.setPageBody(pg.id, 'top LOCAL\n\nmiddle\n\nbottom one\n'); // editor flushes its pending text
+    await sync();
+    const all = await pages();
+    expect(all).toHaveLength(1);
+    expect(drive.text(pid)).toContain('top LOCAL');
+    expect(drive.text(pid)).toContain('bottom REMOTE');
+    expect(await body(all[0].id)).toContain('bottom REMOTE');
+    expect(all[0].loaded).toBe(true);
+  });
+  it('pinning or moving a page that is not downloaded yet never wipes its text in Drive', async () => {
+    const nb = drive.addFolder('root', 'Work');
+    const sec = drive.addFolder(nb, 'Plans');
+    const other = drive.addFolder(nb, 'Other');
+    const pid = drive.addFile(sec, 'Plan.md', '---\nid: M4\ntitle: Plan\n---\nprecious text\n');
+    await engine.sync(); // listed, not downloaded yet (no hydrate)
+    const pg = await pageByTitle('Plan');
+    expect(pg.loaded).toBe(false);
+    await repo.setPagePinned(pg.id, true);
+    await repo.movePage(pg.id, other);
+    await sync();
+    const text = drive.text(pid);
+    expect(text).toContain('precious text');
+    expect(text).toContain('id: M4');
+    expect(text).toContain('pinned: true');
+    expect(drive.files.get(pid)!.parents).toEqual([other]);
+  });
   it('still keeps both versions when the same lines clash', async () => {
     const nb = drive.addFolder('root', 'Work');
     const sec = drive.addFolder(nb, 'Plans');
@@ -497,5 +532,37 @@ describe('merging simultaneous edits', () => {
     drive.edit(pid, '---\nid: M2\ntitle: Plan\n---\nbudget 12\n');
     await sync();
     expect((await pages()).map((p) => p.meta?.title).sort()).toEqual(['Plan', expect.stringContaining('conflict')].sort());
+  });
+});
+
+describe('promote and demote folders', () => {
+  it('moves a folder in Drive with its contents, and back up again', async () => {
+    const a = await repo.createNotebook('Alpha');
+    const b = await repo.createNotebook('Beta');
+    const pg = await repo.createPage(b, 'Note');
+    await repo.setPageBody(pg, 'x\n');
+    await sync();
+    // Beta is the second notebook: demote nests it inside Alpha
+    expect(await repo.demoteFolder(b)).toBe(true);
+    await sync();
+    const alpha = drive.child('root', 'Alpha')!;
+    expect(drive.child('root', 'Beta')).toBeFalsy();
+    const beta = drive.child(alpha.id, 'Beta')!;
+    expect(drive.child(beta.id, 'Note.md')).toBeTruthy();
+    expect((await db.nodes.toArray()).some((x) => x.name === 'Beta' && x.parentId === alpha.id)).toBe(true);
+    // the first folder cannot be demoted, a notebook cannot be promoted
+    expect(await repo.demoteFolder(a)).toBe(false);
+    expect(await repo.promoteFolder(a)).toBe(false);
+    // promote brings it back to the top
+    expect(await repo.promoteFolder(b)).toBe(true);
+    await sync();
+    expect(drive.child('root', 'Beta')).toBeTruthy();
+    expect(drive.child(alpha.id, 'Beta')).toBeFalsy();
+  });
+
+  it('never moves a folder into itself', async () => {
+    const a = await repo.createNotebook('Alpha');
+    const c = await repo.createFolder(a, 'Child', 'section');
+    expect(await repo.moveFolder(a, c)).toBe(false);
   });
 });

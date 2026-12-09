@@ -156,16 +156,19 @@ export function CanvasPage({ ws, pageId, sectionId, title: initialTitle, initial
     clearTimeout(timer.current);
     timer.current = setTimeout(flush, 600);
   };
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
   useEffect(() => {
-    const onHide = () => document.visibilityState === 'hidden' && flush();
+    const save = () => void flushRef.current();
+    const onHide = () => document.visibilityState === 'hidden' && save();
     document.addEventListener('visibilitychange', onHide);
-    window.addEventListener('pagehide', flush);
+    window.addEventListener('pagehide', save);
     return () => {
       document.removeEventListener('visibilitychange', onHide);
-      window.removeEventListener('pagehide', flush);
-      flush();
+      window.removeEventListener('pagehide', save);
+      save();
     };
-  }); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   // Typing must not rebuild the boxes, so only the markdown in our list changes (the editors keep their own state).
   const onMd = (key: string, md: string) => change((p) => p.map((i) => (i.key === key ? { ...i, md } : i)));
