@@ -84,6 +84,7 @@ export async function previewDump(src: DumpSource) {
 }
 
 async function findOrCreateFolder(db: JNoteDB, parentId: string, name: string, role: 'notebook' | 'group' | 'section', color?: string) {
+  parentId = await db.currentId(parentId); // the sync engine may have swapped a temporary id for a Drive id mid-import
   const sibs = (await db.nodes.where('parentId').equals(parentId).toArray()).filter((n) => n.dirty !== 'trash');
   const wanted = fileNameFromTitle(name);
   const hit = sibs.find((n) => n.kind === 'folder' && n.name.toLowerCase() === wanted.toLowerCase());
@@ -126,7 +127,7 @@ export async function runImport(
   async function importSection(parent: NodeRec, sec: SectionNode, path: string) {
     const folder = await findOrCreateFolder(db, parent.id, sec.name, 'section', sec.color);
     const order: PageOrderEntry[] = [];
-    const taken = (await db.nodes.where('parentId').equals(folder.id).toArray()).map((n) => n.name);
+    const taken = (await db.nodes.where('parentId').equals(await db.currentId(folder.id)).toArray()).map((n) => n.name);
     for (const ref of sec.pages) {
       if (opts.signal?.aborted) return folder;
       const where = `${path}/${sec.name}`;
@@ -137,7 +138,7 @@ export async function runImport(
       if (done % 5 === 0) await tick(); // keep the screen responsive
     }
     if (order.length) {
-      const cur = (await db.nodes.get(folder.id))!;
+      const cur = (await db.nodes.get(await db.currentId(folder.id)))!;
       await db.nodes.put({ ...cur, sidecar: { ...cur.sidecar, pages: [...(cur.sidecar?.pages ?? []), ...order] }, sidecarDirty: true });
     }
     opts.onChange?.();
@@ -185,7 +186,7 @@ export async function runImport(
         ...(conv.canvas ? { canvas: boxesToHeader(normalise(conv.canvas.map((c) => ({ x: c.x, y: c.y, w: c.width && c.width >= 120 ? c.width : 360, h: c.height ?? 0 })))) } : {}),
       };
       const body = conv.canvas ? joinBlocks(conv.canvas.map((c) => c.markdown)) : conv.body;
-      const node: NodeRec = { id: localId(), kind: 'page', parentId: folder.id, name, loaded: true, dirty: 'create', meta };
+      const node: NodeRec = { id: localId(), kind: 'page', parentId: await db.currentId(folder.id), name, loaded: true, dirty: 'create', meta };
       await db.transaction('rw', db.nodes, db.bodies, async () => {
         await db.nodes.put(node);
         await db.bodies.put({ id: node.id, body, rev: 1 });
@@ -211,7 +212,7 @@ export async function runImport(
       }
     }
     if (names.length) {
-      const cur = (await db.nodes.get(parent.id))!;
+      const cur = (await db.nodes.get(await db.currentId(parent.id)))!;
       const have = cur.sidecar?.folders ?? [];
       await db.nodes.put({ ...cur, sidecar: { ...cur.sidecar, folders: [...have, ...names.filter((n) => !have.includes(n))] }, sidecarDirty: true });
     }
