@@ -62,3 +62,20 @@ describe('in the page file', () => {
     expect(splitBlocks(p.body)).toEqual(blocks);
   });
 });
+
+describe('picture boxes', () => {
+  it('recognises a box holding only a picture', async () => {
+    const { pictureOf } = await import('./canvas');
+    expect(pictureOf('![photo.png](_attachments/m1/photo.png)')).toEqual({ alt: 'photo.png', src: '_attachments/m1/photo.png' });
+    expect(pictureOf('text ![a](b.png)')).toBeUndefined();
+  });
+  it('keeps crop through the page header, and drops nonsense', async () => {
+    const { parseBoxes, boxesToHeader } = await import('./canvas');
+    const boxes = parseBoxes([[10, 20, 300, 0, 0.1, 0.2, 0.05, 0], [0, 0, 200, 0], [0, 0, 200, 0, 0, 0, 0, 0]]);
+    expect(boxes[0].crop).toEqual({ l: 0.1, t: 0.2, r: 0.05, b: 0 });
+    expect(boxes[1].crop).toBeUndefined();
+    expect(boxes[2].crop).toBeUndefined();
+    expect(boxesToHeader(boxes)).toEqual([[10, 20, 300, 0, 0.1, 0.2, 0.05, 0], [0, 0, 200, 0], [0, 0, 200, 0]]);
+    expect(parseBoxes([[0, 0, 200, 0, 0.9, 0, 0.9, 0]])[0].crop!.r).toBeCloseTo(0.05);
+  });
+});

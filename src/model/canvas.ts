@@ -13,6 +13,27 @@ export interface Box {
   w: number;
   /** Last known height (informational; boxes grow with their text). */
   h: number;
+  /** Picture boxes only: how much is cropped off each side, as fractions of the picture (the picture itself is never changed). */
+  crop?: Crop;
+}
+
+export interface Crop { l: number; t: number; r: number; b: number }
+
+/** A box that holds just one picture: `![alt](path)` and nothing else. */
+export function pictureOf(md: string): { alt: string; src: string } | undefined {
+  const m = md.trim().match(/^!\[([^\]]*)\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)$/);
+  return m ? { alt: m[1], src: m[2] } : undefined;
+}
+
+export const pictureMd = (alt: string, src: string): string => `![${alt.replace(/[[\]]/g, '')}](${src})`;
+
+const frac = (v: number) => (Number.isFinite(v) ? Math.min(0.95, Math.max(0, v)) : 0);
+/** Keeps at least 5% of the picture visible each way. */
+export function cleanCrop(c: Crop): Crop | undefined {
+  let { l, t, r, b } = { l: frac(c.l), t: frac(c.t), r: frac(c.r), b: frac(c.b) };
+  if (l + r > 0.95) r = 0.95 - l;
+  if (t + b > 0.95) b = 0.95 - t;
+  return l || t || r || b ? { l, t, r, b } : undefined;
 }
 
 export const DEFAULT_W = 360;
@@ -30,12 +51,21 @@ export const joinBlocks = (blocks: string[]): string => blocks.map((b) => b.trim
 export function parseBoxes(raw: unknown): Box[] {
   if (!Array.isArray(raw)) return [];
   return raw.map((r) => {
-    const [x, y, w, h] = Array.isArray(r) ? r.map(Number) : [];
-    return { x: Number.isFinite(x) ? Math.max(0, x) : 0, y: Number.isFinite(y) ? Math.max(0, y) : 0, w: Number.isFinite(w) && w >= 120 ? w : DEFAULT_W, h: Number.isFinite(h) && h > 0 ? h : 0 };
+    const [x, y, w, h, l, t, cr, cb] = Array.isArray(r) ? r.map(Number) : [];
+    const box: Box = { x: Number.isFinite(x) ? Math.max(0, x) : 0, y: Number.isFinite(y) ? Math.max(0, y) : 0, w: Number.isFinite(w) && w >= 40 ? w : DEFAULT_W, h: Number.isFinite(h) && h > 0 ? h : 0 };
+    const crop = Array.isArray(r) && r.length >= 8 ? cleanCrop({ l, t, r: cr, b: cb }) : undefined;
+    if (crop) box.crop = crop;
+    return box;
   });
 }
 
-export const boxesToHeader = (boxes: Box[]): number[][] => boxes.map((b) => [Math.round(b.x), Math.round(b.y), Math.round(b.w), Math.round(b.h)]);
+const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
+/** `[x, y, w, h]`, plus `l, t, r, b` crop fractions for a cropped picture. */
+export const boxesToHeader = (boxes: Box[]): number[][] =>
+  boxes.map((b) => {
+    const base = [Math.round(b.x), Math.round(b.y), Math.round(b.w), Math.round(b.h)];
+    return b.crop ? [...base, r4(b.crop.l), r4(b.crop.t), r4(b.crop.r), r4(b.crop.b)] : base;
+  });
 
 /** Exactly one box per block: extra blocks (e.g. added by an AI tool) are stacked below the others; extra boxes are dropped. */
 export function reconcile(blocks: string[], boxes: Box[]): Box[] {

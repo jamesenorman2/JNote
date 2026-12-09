@@ -95,6 +95,10 @@
 - The editor column is capped at `62rem` and centred (title, toolbar, tag bar, text, Page menu line up). Canvas pages stay full width.
 - Canvas box data is stored in 15px baseline pixels; `CanvasPage` multiplies by `useScale()` (root font / 15) to draw and divides drag distances by it. Keep `--zoom` in styles.css in step with the font-size step.
 - Layout switches (Flow ⇄ Canvas) flush pending editor text first; they used to lose the last keystrokes.
+- Canvas pictures: a box whose text is only `![alt](path)` is a picture box (`pictureOf`, `PictureBlock` in `CanvasPage.tsx`): drag to move, corner to resize
+  (proportions kept), Crop = drag edges in. Crop is non-destructive: `Box.crop {l,t,r,b}` fractions, stored as entries 5-8 of the `canvas:` header row.
+  Right-click (mouse) or press-and-hold 500 ms (touch) on empty canvas opens Paste here / Text box here / Picture from file here; Ctrl+V on the canvas
+  (outside a text box) pastes at the last pointer position. `navigator.clipboard.read()` may be refused: the notice then points to Ctrl+V / file.
 
 ## Library tree (replaced notebook dropdown + section tabs)
 - The left pane is one outline of **every top-level folder** (Projects, Proposals, Handbook, …), each expandable to any depth; any folder holds pages and
