@@ -333,6 +333,9 @@ button.cite:hover { background: rgba(109, 140, 255, .25); }
 /* Library sections, top-level notebooks, quick lists */
 .quick, .lib-head { padding: .25rem .5rem 0; }
 .quick h3, .lib-head h3 { margin: .5rem .25rem .2rem; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.quick-head { display: flex; align-items: center; gap: .35rem; width: 100%; background: none; border: 0; padding: .1rem 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; border-radius: 6px; }
+.quick-head:hover { color: var(--fg); }
+.quick-head .count { margin-left: auto; text-transform: none; letter-spacing: 0; }
 .lib-head { display: flex; align-items: center; gap: .15rem; }
 .lib-head h3 { margin-right: auto; }
 button.small { padding: .15rem .4rem; font-size: .78rem; color: var(--muted); }

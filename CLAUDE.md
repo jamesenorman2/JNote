@@ -118,6 +118,7 @@
   and triggers coalesce into one waiting cycle (`SyncEngine.waiting`).
 
 ## UpNote-style sidebar
+- Pinned and Recent headings fold their lists (state in localStorage `jnote.quickFolded`, count shown when folded).
 - Library pane: **Pinned** (`pinned: true` in page front matter, `Repo.setPagePinned`, Page menu "Pin to top"), **Recent** (last pages opened on this device, localStorage `jnote.recent`),
   then the library tree with Collapse all / Expand all; top-level notebooks are styled bolder (`.folder-row.top`). Alt+N = new page (Ctrl+N is the browser's), Ctrl+K = search.
 - Roadmap and OneNote/UpNote comparison: `docs/ROADMAP.md`.
@@ -162,7 +163,7 @@
   Opening one closes the other; Esc / clicking outside closes. Neither dims or covers the page. Tags/to-dos/advanced search (`FindView`) is still a full panel via the palette commands.
 
 ## "Add new page" row
-- Every expanded notebook/folder shows "＋ Add new page" as its first child row (`.add-row` in `Outline.tsx`); it creates the page in that folder. Clicking a folder expands it, so the row is always at the top of what you opened.
+- Every expanded notebook/folder shows "＋ Add new page" as its LAST child row, under its pages (James asked; sub-folders come first, then pages, then this row). `.add-row` in `Outline.tsx`, placed by walking the flat rows with a stack of open folders; it creates the page in that folder.
 
 ## Promote / Demote folders
 - Folder menu (right-click / ⋯): **Promote** = move up a level (disabled for notebooks), **Demote** = nest inside the folder shown just above it.

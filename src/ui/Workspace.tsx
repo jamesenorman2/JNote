@@ -264,6 +264,20 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   const [recentIds, setRecentIds] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem('jnote.recent') ?? '[]') as string[]; } catch { return []; }
   });
+  // Pinned / Recent headings fold their lists away; remembered on this device.
+  const [folded, setFolded] = useState<{ pinned?: boolean; recent?: boolean }>(() => {
+    try { return JSON.parse(localStorage.getItem('jnote.quickFolded') ?? '{}') as { pinned?: boolean; recent?: boolean }; } catch { return {}; }
+  });
+  const toggleFold = (k: 'pinned' | 'recent') => setFolded((f) => {
+    const next = { ...f, [k]: !f[k] };
+    localStorage.setItem('jnote.quickFolded', JSON.stringify(next));
+    return next;
+  });
+  const quickHead = (k: 'pinned' | 'recent', label: string, n: number) => (
+    <h3><button className="quick-head" aria-expanded={!folded[k]} onClick={() => toggleFold(k)}>
+      <span className="twisty" aria-hidden>{folded[k] ? '▸' : '▾'}</span>{label}{folded[k] ? <span className="count">{n}</span> : null}
+    </button></h3>
+  );
   const currentMetaId = r.page?.meta?.id;
   useEffect(() => {
     if (!currentMetaId) return;
@@ -555,14 +569,14 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
             ]} onClose={() => setBgMenu(undefined)} />}
             {(pinned.length > 0 || recent.length > 0) && (
               <div className="quick">
-                {pinned.length > 0 && <h3>Pinned</h3>}
-                {pinned.map((n) => (
+                {pinned.length > 0 && quickHead('pinned', 'Pinned', pinned.length)}
+                {!folded.pinned && pinned.map((n) => (
                   <button key={n.id} className={`page-row${n.id === r.page?.id ? ' active' : ''}`} onClick={() => void openPage(n.id)} title={n.meta?.title ?? n.name}>
                     <span className="name">{n.meta?.title ?? n.name}</span>
                   </button>
                 ))}
-                {recent.length > 0 && <h3>Recent</h3>}
-                {recent.map((n) => (
+                {recent.length > 0 && quickHead('recent', 'Recent', recent.length)}
+                {!folded.recent && recent.map((n) => (
                   <button key={n.id} className="page-row" onClick={() => void openPage(n.id)} title={n.meta?.title ?? n.name}>
                     <span className="name">{n.meta?.title ?? n.name}</span>
                   </button>

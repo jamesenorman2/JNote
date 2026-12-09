@@ -75,8 +75,8 @@ export function Outline({ rows, pageId, folderId, actions, menuFor, draft, onDra
     {ctx && <ContextMenu x={ctx.x} y={ctx.y} items={menuFor(ctx.node)} onClose={() => setCtx(undefined)} />}
     <ul className="outline" role="tree">
       {(() => {
-        const draftAt = draft ? (draft.parentId === null ? rows.length : rows.findIndex((x) => x.node.id === draft.parentId) + 1) : -1;
-        const draftDepth = draft ? (draft.parentId === null ? 0 : (rows[draftAt - 1]?.depth ?? 0) + 1) : 0;
+        const parentRow = draft?.parentId ? rows.find((x) => x.node.id === draft.parentId) : undefined;
+        const draftDepth = parentRow ? parentRow.depth + 1 : 0;
         const draftRow = draft && (
           <li key="__draft" className="folder-row draft" role="treeitem">
             <div className="folder-main" style={{ paddingLeft: `${0.5 + draftDepth * 1.1}rem` }}>
@@ -86,7 +86,13 @@ export function Outline({ rows, pageId, folderId, actions, menuFor, draft, onDra
             </div>
           </li>
         );
-        const items = rows.map(({ kind, node, depth, open, empty, count }) => {
+        // "Add new page" closes each open folder: it goes after the folder's last row (sub-folders come first, then pages).
+        const addRow = (f: OutlineRow) => (
+          <li key={`__add-${f.node.id}`} role="none">
+            <button className="add-row" style={{ paddingLeft: `${0.5 + (f.depth + 1) * 1.1 + 1.35}rem` }} onClick={() => actions.addPage(f.node)}>＋ Add new page</button>
+          </li>
+        );
+        const row = ({ kind, node, depth, open, empty, count }: OutlineRow) => {
         const pad = { paddingLeft: `${0.5 + depth * 1.1}rem` };
         if (kind === 'folder') {
           const selected = !pageId && folderId === node.id;
@@ -135,11 +141,7 @@ export function Outline({ rows, pageId, folderId, actions, menuFor, draft, onDra
                 />
               </span>
             </li>
-            {open && (
-              <li role="none">
-                <button className="add-row" style={{ paddingLeft: `${0.5 + (depth + 1) * 1.1 + 1.35}rem` }} onClick={() => actions.addPage(node)}>＋ Add new page</button>
-              </li>
-            )}
+            {draftRow && draft?.parentId === node.id ? draftRow : null}
             </Fragment>
           );
         }
@@ -174,8 +176,16 @@ export function Outline({ rows, pageId, folderId, actions, menuFor, draft, onDra
             </button>
           </li>
         );
-        });
-        if (draftRow && draftAt >= 0) items.splice(draftAt, 0, draftRow);
+        };
+        const items: React.ReactNode[] = [];
+        const openStack: OutlineRow[] = [];
+        for (const r of rows) {
+          while (openStack.length && openStack[openStack.length - 1].depth >= r.depth) items.push(addRow(openStack.pop()!));
+          items.push(row(r));
+          if (r.kind === 'folder' && r.open) openStack.push(r);
+        }
+        while (openStack.length) items.push(addRow(openStack.pop()!));
+        if (draftRow && draft?.parentId === null) items.push(draftRow);
         return items;
       })()}
     </ul>
