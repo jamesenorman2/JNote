@@ -37,6 +37,8 @@ export interface BodyRec {
   rev: number;
   /** The text as Drive last had it (what both sides started from), used to merge simultaneous edits. */
   base?: string;
+  /** The page details (front matter) as Drive last had them, to merge details the same way. */
+  baseMeta?: PageMeta;
 }
 
 /** Text pulled out of an attachment so it can be searched. `text` is empty when nothing could be read. */

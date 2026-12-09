@@ -9,10 +9,11 @@ import {
 import { isLocalId, localId, ulid } from '../lib/id';
 import { ATTACHMENTS_DIR } from '../model/attachments';
 import { APP_DIR, TRASH_DIR, trashProps } from '../model/bin';
-import { merge3 } from './merge';
-import { fileNameFromTitle, isPageFile, parsePage, serializePage, stripExt, uniqueName } from '../model/page';
+import { merge3, mergeMeta, same } from './merge';
+import { parseBoxes, splitBlocks } from '../model/canvas';
+import { fileNameFromTitle, isPageFile, parsePage, serializePage, stripExt, uniqueName, type PageMeta } from '../model/page';
 import { parseSidecar, serializeSidecar, sidecarFileName, SIDECAR_NAMES } from '../model/sidecar';
-import type { JNoteDB, NodeRec } from '../store/db';
+import type { BodyRec, JNoteDB, NodeRec } from '../store/db';
 
 export interface SyncStatus {
   state: 'idle' | 'syncing' | 'offline' | 'auth' | 'error';
@@ -313,20 +314,97 @@ export class SyncEngine {
     } catch {
       return false;
     }
-    const merged = merge3(ours.base, ours.body, theirs.body);
-    if (merged === null) return false;
-    const tags = [...new Set([...(existing.meta?.tags ?? []), ...((theirs.meta.tags as string[] | undefined) ?? [])])];
+    let ok = false;
     await this.db.transaction('rw', this.db.nodes, this.db.bodies, async () => {
       const cur = await this.db.nodes.get(existing.id);
-      if (!cur) return;
-      await this.db.bodies.put({ id: existing.id, body: merged, rev: ours.rev + 1, base: theirs.body });
+      const now = await this.db.bodies.get(existing.id);
+      if (!cur || !now || now.base === undefined) return;
+      const body = merge3(now.base, now.body, theirs.body);
+      if (body === null) return;
+      const theirName = stripExt(remote.name);
+      const theirParent = remote.parents?.[0] ?? cur.remoteParentId ?? cur.parentId;
+      const details = combineDetails(cur, now.baseMeta, theirs.meta, theirName, body);
+      if (!details) return;
+      // A rename or move made only on the other device is kept; one made here is pushed after the merge.
+      const renamedHere = cur.name !== cur.remoteName;
+      const movedHere = !!cur.remoteParentId && cur.parentId !== cur.remoteParentId;
+      await this.db.bodies.put({ id: cur.id, body, rev: now.rev + 1, base: theirs.body, baseMeta: theirs.meta });
       await this.db.nodes.put({
-        ...cur, meta: { ...cur.meta, ...(tags.length ? { tags } : {}), modified: new Date().toISOString() },
-        remoteVersion: remote.version, remoteParentId: remote.parents?.[0] ?? cur.remoteParentId, dirty: 'update', loaded: true,
+        ...cur, meta: details, name: renamedHere ? cur.name : theirName, parentId: movedHere ? cur.parentId : theirParent,
+        remoteVersion: remote.version, remoteName: theirName, remoteParentId: theirParent, dirty: 'update', loaded: true,
       });
+      ok = true;
     });
-    this.notice(`"${existing.meta?.title ?? existing.name}" was edited here and elsewhere. The two sets of changes were combined.`);
-    return true;
+    if (ok) this.notice(`"${existing.meta?.title ?? existing.name}" was edited here and elsewhere. The two sets of changes were combined.`);
+    return ok;
+  }
+
+  /**
+   * Drive has no "only if unchanged" upload, so a plain edit could land on top of a save another device made a moment
+   * earlier (after our pull). Drive's version number gives it away: it jumped by more than one upload does. Then the
+   * revision just before ours is read, and if it is not what we last knew, that other save is merged back in (or kept as
+   * a "(conflict …)" page when it clashes), instead of being lost without a word.
+   */
+  private async checkOverwrite(id: string, before: BodyRec, uploaded: string, jump: number): Promise<void> {
+    if (before.base === undefined || !Number.isFinite(jump)) return;
+    const usual = (await this.db.getKv<number>('uploadVersionStep')) ?? 1;
+    if (jump <= usual) return;
+    let prev, mine;
+    try {
+      const revs = await this.drive.listRevisions(id);
+      if (revs.length < 2) return;
+      mine = await this.drive.downloadRevisionText(id, revs[0].id);
+      if (mine !== uploaded) return; // the history is not what we expect (ours not newest): don't guess
+      prev = parsePage(await this.drive.downloadRevisionText(id, revs[1].id));
+    } catch (e) {
+      if (isAuthError(e) || isNetworkError(e)) throw e;
+      return;
+    }
+    const metaKnown = !before.baseMeta || same(prev.meta, before.baseMeta);
+    if (prev.body === before.base && metaKnown) {
+      // Nothing was overwritten: Drive just counts an upload as more than one step. Remember, to skip this check next time.
+      // Learned once (the first clean jump), so a real overwrite, which adds at least one more step, is still caught.
+      if ((await this.db.getKv<number>('uploadVersionStep')) === undefined) await this.db.setKv('uploadVersionStep', jump);
+      return;
+    }
+    const uploadedBody = parsePage(uploaded).body;
+    let merged = false;
+    let node: NodeRec | undefined;
+    await this.db.transaction('rw', this.db.nodes, this.db.bodies, async () => {
+      const cur = await this.db.nodes.get(id);
+      const now = await this.db.bodies.get(id);
+      if (!cur || !now) return;
+      node = cur;
+      const body = merge3(before.base!, now.body, prev.body);
+      const details = body === null ? null : combineDetails(cur, before.baseMeta, prev.meta, cur.name, body);
+      if (body === null || !details) return;
+      await this.db.bodies.put({ ...now, body, rev: now.body === body ? now.rev : now.rev + 1, base: uploadedBody, baseMeta: now.baseMeta });
+      await this.db.nodes.put({ ...cur, meta: details, dirty: 'update' });
+      merged = true;
+    });
+    if (!node) return;
+    const title = node.meta?.title ?? node.name;
+    if (merged) {
+      this.notice(`"${title}" was saved on another device at the same moment. The two sets of changes were combined.`);
+      this.schedulePush(0);
+    } else {
+      // Ours is in Drive now; the other device's version is kept beside it.
+      const copy = await this.saveCopy(node, prev.meta, prev.body);
+      this.notice(`"${title}" was saved on another device at the same moment, changing the same lines. That version was saved as "${copy}".`);
+    }
+  }
+
+  /** A new "<title> (conflict date)" page beside `existing`, holding the given details and text. Returns its title. */
+  private async saveCopy(existing: NodeRec, meta: PageMeta, body: string): Promise<string> {
+    const title = `${existing.meta?.title ?? existing.name} (conflict ${this.now().toISOString().slice(0, 10)})`;
+    const siblings = await this.db.nodes.where('parentId').equals(existing.parentId).toArray();
+    const name = uniqueName(fileNameFromTitle(title), siblings.map((s) => s.name));
+    await this.db.transaction('rw', this.db.nodes, this.db.bodies, async () => {
+      const id = localId();
+      await this.db.nodes.put({ id, kind: 'page', parentId: existing.parentId, name, meta: { ...meta, id: ulid(), title }, loaded: true, dirty: 'create' });
+      await this.db.bodies.put({ id, body, rev: 1 });
+    });
+    return title;
   }
 
   /** Both sides changed the same lines: keep Drive's version in place and save ours as a separate "(conflict …)" page. */
@@ -412,7 +490,7 @@ export class SyncEngine {
       if (needsId) meta.id = ulid(); // pages written by other tools get a stable id, written back on next sync
       if (!meta.title) meta.title = stripExt(cur.name);
       const old = await this.db.bodies.get(id);
-      await this.db.bodies.put({ id, body: parsed.body, rev: (old?.rev ?? 0) + 1, base: parsed.body });
+      await this.db.bodies.put({ id, body: parsed.body, rev: (old?.rev ?? 0) + 1, base: parsed.body, baseMeta: parsed.meta });
       await this.db.nodes.put({ ...cur, meta, loaded: true, dirty: needsId ? 'update' : undefined });
     });
     await this.refreshPending();
@@ -437,7 +515,7 @@ export class SyncEngine {
       // The listing only knew the file name; keep the page's real title unless it was renamed here.
       if (parsed.meta.title && cur.meta?.title === cur.remoteName) meta.title = parsed.meta.title;
       if (!meta.id) meta.id = ulid();
-      await this.db.bodies.put({ id: n.id, body: parsed.body, rev: 1, base: parsed.body });
+      await this.db.bodies.put({ id: n.id, body: parsed.body, rev: 1, base: parsed.body, baseMeta: parsed.meta });
       out = { ...cur, meta, loaded: true };
       await this.db.nodes.put(out);
     });
@@ -518,6 +596,7 @@ export class SyncEngine {
     const plain = n.loaded !== false && !!n.remoteParentId && n.remoteParentId === n.parentId && n.name === n.remoteName;
     let from = n.remoteParentId;
     let f: DriveFile;
+    const before = plain ? await this.db.bodies.get(n.id) : undefined;
     if (plain) {
       try {
         f = await this.drive.updateTextFile(n.id, content);
@@ -549,7 +628,8 @@ export class SyncEngine {
     const curBody = (await this.db.bodies.get(n.id))?.body ?? '';
     const edited = cur.meta?.modified !== n.meta?.modified || cur.name !== n.name || curBody !== body;
     await this.db.nodes.put({ ...cur, remoteVersion: f.version, remoteName: n.name, remoteParentId: n.parentId, dirty: edited ? 'update' : undefined });
-    await this.db.bodies.update(n.id, { base: body });
+    await this.db.bodies.update(n.id, { base: body, baseMeta: n.meta });
+    if (plain && before) await this.checkOverwrite(n.id, before, content, Number(f.version) - Number(n.remoteVersion));
   }
 
   /** A moved page takes its `_attachments/<page id>` folder along to the new section. */
@@ -570,7 +650,7 @@ export class SyncEngine {
       const body = (await this.db.bodies.get(n.id))?.body ?? '';
       const f = await this.drive.createTextFile(n.parentId, `${n.name}.md`, serializePage(n.meta ?? {}, body));
       await this.db.replaceId(n.id, f.id, { dirty: undefined, remoteVersion: f.version, remoteName: n.name, remoteParentId: n.parentId });
-      await this.db.bodies.update(f.id, { base: body });
+      await this.db.bodies.update(f.id, { base: body, baseMeta: n.meta });
       // The user may have kept typing while the upload was in flight: if so, that text still has to be sent.
       const cur = await this.db.nodes.get(f.id);
       const curBody = (await this.db.bodies.get(f.id))?.body ?? '';
@@ -653,4 +733,18 @@ export class SyncEngine {
       await this.db.removeSubtree(n.id);
     }
   }
+}
+
+/**
+ * The page details after a merge: each field changed on one side only is kept (see mergeMeta). When the other device
+ * renamed the page and this one did not, its title comes along even if the old details are unknown. Null when the result
+ * would not hang together (canvas layout changed on both sides, or box positions no longer match the text boxes).
+ */
+function combineDetails(cur: NodeRec, baseMeta: PageMeta | undefined, theirs: PageMeta, theirName: string, body: string): PageMeta | null {
+  const meta = mergeMeta(baseMeta, cur.meta ?? {}, theirs) as PageMeta | null;
+  if (!meta) return null;
+  if (!baseMeta && cur.name === cur.remoteName && theirName !== cur.remoteName && theirs.title) meta.title = theirs.title;
+  if (meta.layout === 'canvas' && meta.canvas !== undefined && splitBlocks(body).length !== parseBoxes(meta.canvas).length) return null;
+  meta.modified = new Date().toISOString();
+  return meta;
 }

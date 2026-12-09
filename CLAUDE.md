@@ -147,6 +147,11 @@
 - App icon (`public/icon.svg`, PNGs `icon-192/512`, `apple-touch-icon`, `favicon-32`): black square with a white notepad, black and white only. In-app icons are white/grey (accent blue is for focus/selection only).
 - Simultaneous edits: `src/sync/merge.ts` `merge3(base, ours, theirs)` (line-based; null when the same lines clash). The engine keeps `BodyRec.base` (Drive's last text) and `tryMerge` combines
   changes to different parts; only clashing lines produce a "(conflict)" copy.
+- Merges also combine page details (front matter) three-way via `mergeMeta` against `BodyRec.baseMeta`: a rename/pin/move/tag change made only on the
+  other device is kept (tags as a set). Layout/canvas changed on both sides, or canvas boxes not matching the merged text, gives a conflict copy instead.
+- Overwrite check: a plain edit is one upload with no precondition (Drive v3 has none). If Drive's version jumps by more than one upload normally does
+  (learned once in kv `uploadVersionStep`), `checkOverwrite` reads the previous revision; if another device's save was overwritten it is merged back in,
+  or kept as a "(conflict …)" page holding THEIR text. Tests use `FakeDrive.beforeCall` to slip a save in just before our upload.
 
 ## Inline naming (no popups for notebooks/folders)
 - New notebook / new folder add an empty row in the tree with a focused text box (`NameInput` in `Outline.tsx`; Enter or click-away saves, Esc cancels); folder rename is inline too.

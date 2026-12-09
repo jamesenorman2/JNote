@@ -19,6 +19,8 @@ export class FakeDrive implements DriveApi {
   /** When true every call fails like a lost connection. */
   offline = false;
   calls: string[] = [];
+  /** Runs before every call (tests use it to slip in another device's save at an exact moment). */
+  beforeCall?: (call: string) => void;
   /** File id -> its saved versions, oldest first. */
   revisions = new Map<string, Array<{ id: string; modifiedTime: string; content: string; keepForever: boolean }>>();
   private seq = 0;
@@ -31,6 +33,7 @@ export class FakeDrive implements DriveApi {
 
   private net(call: string): void {
     this.calls.push(call);
+    this.beforeCall?.(call);
     if (this.offline) throw new TypeError('Failed to fetch');
   }
   private touch(f: FFile): void {

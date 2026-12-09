@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { merge3 } from './merge';
+import { merge3, mergeMeta } from './merge';
 
 const base = ['# Plan', '', 'Intro text', '', 'Budget: 10', '', 'Risks: none', ''].join('\n');
 
@@ -30,5 +30,22 @@ describe('merge3', () => {
     const ours = base.replace('Risks: none\n', '');
     const theirs = base.replace('Intro text', 'Hello');
     expect(merge3(base, ours, theirs)).toBe(base.replace('Risks: none\n', '').replace('Intro text', 'Hello'));
+  });
+});
+
+describe('mergeMeta', () => {
+  const base = { id: 'x', title: 'A', tags: ['t1', 't2'], layout: 'flow' };
+  it('keeps changes made on either side', () => {
+    expect(mergeMeta(base, { ...base, pinned: true }, { ...base, title: 'B' })).toMatchObject({ title: 'B', pinned: true });
+  });
+  it('merges tags as a set, removals included', () => {
+    expect(mergeMeta(base, { ...base, tags: ['t1', 't2', 'new'] }, { ...base, tags: ['t1'] })?.tags).toEqual(['t1', 'new']);
+  });
+  it('this device wins a clash on an ordinary field, but a layout clash is refused', () => {
+    expect(mergeMeta(base, { ...base, title: 'Ours' }, { ...base, title: 'Theirs' })?.title).toBe('Ours');
+    expect(mergeMeta({ ...base, canvas: [[0, 0, 1, 1]] }, { ...base, canvas: [[1, 1, 1, 1]] }, { ...base, canvas: [[2, 2, 2, 2]] })).toBeNull();
+  });
+  it('ignores key order', () => {
+    expect(mergeMeta(base, { layout: 'flow', tags: ['t1', 't2'], title: 'A', id: 'x' }, { ...base })).toMatchObject(base);
   });
 });

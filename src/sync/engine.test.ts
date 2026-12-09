@@ -535,6 +535,85 @@ describe('merging simultaneous edits', () => {
   });
 });
 
+describe('no edit lost to a save from another device', () => {
+  const text = (a: string, b: string, extra = '') => `---\nid: R1\ntitle: Plan\n${extra}---\n${a}\n\nmiddle\n\n${b}\n`;
+  async function setup() {
+    const nb = drive.addFolder('root', 'Work');
+    const sec = drive.addFolder(nb, 'Plans');
+    const other = drive.addFolder(nb, 'Other');
+    const pid = drive.addFile(sec, 'Plan.md', text('top one', 'bottom one'));
+    await sync();
+    return { pid, sec, other, pg: await pageByTitle('Plan') };
+  }
+  /** Another device saves `content` right before our upload, after our pull (the gap a one-request save leaves). */
+  const slipIn = (pid: string, content: string) => {
+    drive.beforeCall = (call) => {
+      if (call !== 'updateTextFile') return;
+      drive.beforeCall = undefined;
+      drive.edit(pid, content);
+    };
+  };
+
+  it('merges back a save that our upload landed on top of', async () => {
+    const { pid, pg } = await setup();
+    await repo.setPageBody(pg.id, 'top LOCAL\n\nmiddle\n\nbottom one\n');
+    slipIn(pid, text('top one', 'bottom REMOTE'));
+    await sync();
+    expect(await pages()).toHaveLength(1);
+    expect(drive.text(pid)).toContain('top LOCAL');
+    expect(drive.text(pid)).toContain('bottom REMOTE');
+    expect(await body(pg.id)).toContain('bottom REMOTE');
+    expect(engine.status.notices.join(' ')).toContain('same moment');
+  });
+  it('keeps the other save as a conflict page when it changed the same lines', async () => {
+    const { pid, pg } = await setup();
+    await repo.setPageBody(pg.id, 'top LOCAL\n\nmiddle\n\nbottom one\n');
+    slipIn(pid, text('top REMOTE', 'bottom one'));
+    await sync();
+    const copy = (await pages()).find((p) => p.meta?.title?.includes('conflict'))!;
+    expect(copy).toBeTruthy();
+    expect(await body(copy.id)).toContain('top REMOTE');
+    expect(drive.text(pid)).toContain('top LOCAL');
+  });
+  it('does not look at revisions on an ordinary save', async () => {
+    const { pg } = await setup();
+    await repo.setPageBody(pg.id, 'top LOCAL\n\nmiddle\n\nbottom one\n');
+    drive.calls = [];
+    await sync();
+    expect(drive.calls).not.toContain('listRevisions');
+  });
+  it('keeps a rename, pin and move made on the other device when merging', async () => {
+    const { pid, pg, other } = await setup();
+    await repo.setPageBody(pg.id, 'top LOCAL\n\nmiddle\n\nbottom one\n');
+    const f = drive.files.get(pid)!;
+    f.name = 'Plan v2.md';
+    f.parents = [other];
+    drive.edit(pid, text('top one', 'bottom REMOTE', 'pinned: true\n').replace('title: Plan', 'title: Plan v2'));
+    await sync();
+    const all = await pages();
+    expect(all).toHaveLength(1);
+    expect(all[0].meta?.title).toBe('Plan v2');
+    expect(all[0].meta?.pinned).toBe(true);
+    expect(all[0].parentId).toBe(other);
+    expect(drive.files.get(pid)!.name).toBe('Plan v2.md');
+    expect(drive.files.get(pid)!.parents).toEqual([other]);
+    expect(drive.text(pid)).toContain('top LOCAL');
+    expect(drive.text(pid)).toContain('title: Plan v2');
+  });
+  it('a tag removed on the other device stays removed', async () => {
+    const nb = drive.addFolder('root', 'Work');
+    const sec = drive.addFolder(nb, 'Plans');
+    const t = (tags: string, b: string) => `---\nid: R2\ntitle: Plan\ntags: [${tags}]\n---\ntop\n\nmiddle\n\n${b}\n`;
+    const pid = drive.addFile(sec, 'Plan.md', t('a, b', 'bottom'));
+    await sync();
+    const pg = await pageByTitle('Plan');
+    await repo.setPageBody(pg.id, 'top LOCAL\n\nmiddle\n\nbottom\n');
+    drive.edit(pid, t('a', 'bottom REMOTE'));
+    await sync();
+    expect((await pageByTitle('Plan')).meta?.tags).toEqual(['a']);
+  });
+});
+
 describe('promote and demote folders', () => {
   it('moves a folder in Drive with its contents, and back up again', async () => {
     const a = await repo.createNotebook('Alpha');

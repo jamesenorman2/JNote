@@ -56,3 +56,49 @@ export function merge3(base: string, ours: string, theirs: string): string | nul
   out.push(...b.slice(pos));
   return out.join('\n');
 }
+
+type Meta = Record<string, unknown>;
+const stable = (v: unknown): unknown =>
+  Array.isArray(v) ? v.map(stable) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, stable((v as Meta)[k])])) : v;
+/** Equal as data (key order ignored). */
+export const same = (a: unknown, b: unknown): boolean => JSON.stringify(stable(a)) === JSON.stringify(stable(b));
+/** Fields where "both changed it differently" cannot be settled by picking one side (the text depends on them). */
+const STRICT = new Set(['layout', 'canvas']);
+/** Fields that are always this device's (the page's identity) or set fresh after a merge. */
+const SKIP = new Set(['id', 'modified']);
+
+/**
+ * Three-way merge of page details (front matter) field by field: a change made on only one side is kept, so a rename,
+ * pin or tag edit made on the other device is not lost. Tags merge as a set (additions and removals from both sides).
+ * When both sides changed the same field differently this device's value wins, except layout/canvas, which return null
+ * (the caller keeps both versions). Without a known base, this device's values win and the other side only fills gaps.
+ */
+export function mergeMeta(base: Meta | undefined, ours: Meta, theirs: Meta): Meta | null {
+  const out: Meta = { ...ours };
+  const keys = new Set([...Object.keys(ours), ...Object.keys(theirs), ...Object.keys(base ?? {})]);
+  for (const k of keys) {
+    if (SKIP.has(k)) continue;
+    const o = ours[k];
+    const t = theirs[k];
+    if (same(o, t)) continue;
+    if (k === 'tags') {
+      const b = new Set(Array.isArray(base?.tags) ? (base.tags as string[]) : []);
+      const os = Array.isArray(o) ? (o as string[]) : [];
+      const ts = Array.isArray(t) ? (t as string[]) : [];
+      const removed = base ? [...b].filter((x) => !os.includes(x) || !ts.includes(x)) : [];
+      const tags = [...new Set([...os, ...ts])].filter((x) => !removed.includes(x));
+      if (tags.length) out.tags = tags;
+      else delete out.tags;
+      continue;
+    }
+    let pick: unknown;
+    if (!base) pick = o === undefined ? t : o;
+    else if (same(o, base[k])) pick = t;
+    else if (same(t, base[k])) pick = o;
+    else if (STRICT.has(k)) return null;
+    else pick = o;
+    if (pick === undefined) delete out[k];
+    else out[k] = pick;
+  }
+  return out;
+}
