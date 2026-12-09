@@ -27,6 +27,10 @@ describe('search', () => {
     expect(idx.search('quart')[0].doc.id).toBe('p1');
     expect(r[1].snippet).toContain('budget');
   });
+  it('falls back to pages matching some of the words, and reports matched words', () => {
+    expect(idx.search('budget zebra').map((h) => h.doc.id)).toEqual(['p1', 'p3']);
+    expect(idx.search('octo')[0].terms).toContain('october');
+  });
   it('does not index link targets', () => expect(idx.search('attachments')).toHaveLength(0));
   it('filters by notebook, section and tag', () => {
     expect(idx.search('budget', { sectionId: 's2' }).map((h) => h.doc.id)).toEqual(['p3']);

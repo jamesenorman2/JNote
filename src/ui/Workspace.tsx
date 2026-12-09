@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { Session, Workspace } from '../auth/session';
 import { pagesBelow, resolveNav, type Nav } from '../model/nav';
 import { indexNodes, pagesOf, pathTo } from '../model/tree';
 import type { NodeRec } from '../store/db';
-import { CommandPalette, type Command } from './CommandPalette';
+import { Version } from './Version';
+import { SearchBox, type Command, type FolderMatch } from './SearchBox';
 import { toasts } from './toasts';
 import { Outline } from './Outline';
 import type { SyncStatus } from '../sync/engine';
@@ -234,7 +235,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   }, [ws, blobCount]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && overlayRef.current && !document.querySelector('.dialog-backdrop, .menu-pop, .palette-backdrop, .lightbox')) {
+      if (e.key === 'Escape' && overlayRef.current && !document.querySelector('.dialog-backdrop, .menu-pop, .lightbox')) {
         closeAllRef.current(); // Esc closes whichever full-screen panel is open
       } else if ((e.ctrlKey || e.metaKey) && e.key === '\\') {
         e.preventDefault();
@@ -242,7 +243,11 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setAskOpen(false);
-        setPalette((o) => !o);
+        setPalette(true);
+      } else if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as HTMLElement | null)?.closest?.('input, textarea, [contenteditable="true"], .ProseMirror')) {
+        e.preventDefault(); // "/" anywhere outside the text puts the cursor in the search box
+        setAskOpen(false);
+        setPalette(true);
       } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'n') {
         e.preventDefault(); // Ctrl+N belongs to the browser, so a new page is Alt+N
         void addPageRef.current();
@@ -345,6 +350,24 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     setNav({ open: [...open], folder: folder.id, page: r.page?.id });
   }
 
+  /** Jump to a folder from search: open it and everything above it, and show it in the library. */
+  function openFolder(folderId: string) {
+    const path = pathTo(ix, folderId);
+    setNav((n) => ({ open: [...new Set([...n.open, ...path.map((x) => x.id)])], folder: folderId, page: undefined }));
+    setSideOpen(true);
+    setMobilePane('pages');
+  }
+  const findFolders = useCallback((q: string): FolderMatch[] => {
+    const out: FolderMatch[] = [];
+    for (const n of ix.byId.values()) {
+      if (n.kind !== 'folder' || n.name.startsWith('.') || n.name === '_attachments' || !n.name.toLowerCase().includes(q)) continue;
+      const path = pathTo(ix, n.id);
+      if (!path.length || path[0].name === '.jnote') continue;
+      out.push({ id: n.id, name: n.name, where: path.slice(0, -1).map((x) => x.name).join(' / '), top: path.length === 1 });
+    }
+    return out.sort((a, b) => Number(b.name.toLowerCase().startsWith(q)) - Number(a.name.toLowerCase().startsWith(q)) || Number(b.top) - Number(a.top) || a.name.localeCompare(b.name));
+  }, [ix]);
+
   async function openPage(pageNodeId: string) {
     // Read the folders fresh: the page may have just been created or moved, so the on-screen index can be out of date.
     const fresh = indexNodes(await ws.db.nodes.toArray(), ws.rootId);
@@ -442,9 +465,19 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
       <header>
         <button className="ghost side-toggle" aria-pressed={sideOpen} title="Show or hide the library (Ctrl+\\)" onClick={() => setSideOpen((o) => !o)}>{sideOpen ? 'Hide library' : 'Show library'}</button>
         <span className="brand">JNote</span>
+        <Version inline />
+        <span className="grow" />
+        <SearchBox
+          ws={ws}
+          commands={commands}
+          open={palette}
+          onOpenChange={(o) => { if (o) setAskOpen(false); setPalette(o); }}
+          onOpenPage={(id) => void openPage(id)}
+          onOpenFolder={openFolder}
+          findFolders={findFolders}
+        />
         <span className="grow" />
         <SyncBadge status={status} onSignIn={() => session.auth.signIn().then(() => ws.engine.sync()).catch(() => {})} onRetry={() => void ws.engine.sync()} />
-        <button className="ghost" title="Jump to a page or run a command (Ctrl+K)" onClick={() => { setAskOpen(false); setPalette((o) => !o); }}>Search</button>
         <button className="ghost" title="Ask questions about your notes" onClick={() => { setPalette(false); setAskStarted(true); setAskOpen((o) => !o); }}>Ask</button>
         <Menu
           label="More"
@@ -459,9 +492,6 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         />
       </header>
 
-      {palette && (
-        <CommandPalette ws={ws} commands={commands} onOpenPage={(id) => void openPage(id)} onClose={() => setPalette(false)} />
-      )}
 
       {find && (
         <div className="overlay">

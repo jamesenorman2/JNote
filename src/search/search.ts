@@ -33,6 +33,8 @@ export interface Hit {
   doc: SearchDoc;
   snippet: string;
   score: number;
+  /** The indexed words that matched (for highlighting). */
+  terms: string[];
 }
 
 /** Text worth indexing: link targets and image paths are noise. */
@@ -155,15 +157,18 @@ export class SearchIndex {
         .filter(ok)
         .sort((a, b) => (b.modified ?? '').localeCompare(a.modified ?? ''))
         .slice(0, limit)
-        .map((doc) => ({ doc, snippet: doc.body.trim().slice(0, 140), score: 0 }));
+        .map((doc) => ({ doc, snippet: doc.body.trim().slice(0, 140), score: 0, terms: [] }));
     }
-    const res = this.ms.search(q, { filter: (r) => { const d = this.byId.get(r.id as string); return !!d && ok(d); } });
+    const keep = (r: { id: unknown }) => { const d = this.byId.get(r.id as string); return !!d && ok(d); };
+    // Every word must match; if that finds nothing (a typo, or a word the page does not have), pages matching most words.
+    let res = this.ms.search(q, { filter: keep });
+    if (!res.length && /\s/.test(q)) res = this.ms.search(q, { filter: keep, combineWith: 'OR' });
     return res.slice(0, limit).map((r) => {
       const doc = this.byId.get(r.id as string)!;
       const terms = Object.keys(r.match);
       const inBody = terms.some((t) => doc.body.toLowerCase().includes(t.toLowerCase()));
       const att = !inBody && doc.attachments.find((a) => terms.some((t) => a.text.toLowerCase().includes(t.toLowerCase())));
-      return { doc, score: r.score, snippet: att ? `Attachment ${att.name}: ${snippetFor(att.text, terms)}` : snippetFor(doc.body, terms) };
+      return { doc, score: r.score, terms, snippet: att ? `Attachment ${att.name}: ${snippetFor(att.text, terms)}` : snippetFor(doc.body, terms) };
     });
   }
 }
