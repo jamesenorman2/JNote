@@ -98,10 +98,14 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     const retry = () => {
       if (tried) return;
       tried = true;
-      session.auth.signIn().then(() => ws.engine.sync()).catch(() => {});
+      // If Google's window fails or is closed, the next tap tries again (it used to give up until the app was reopened).
+      session.auth.signIn().then(() => ws.engine.sync()).catch(() => { tried = false; arm(); });
     };
-    window.addEventListener('pointerdown', retry, { once: true, capture: true });
-    window.addEventListener('keydown', retry, { once: true, capture: true });
+    const arm = () => {
+      window.addEventListener('pointerdown', retry, { once: true, capture: true });
+      window.addEventListener('keydown', retry, { once: true, capture: true });
+    };
+    arm();
     return () => {
       window.removeEventListener('pointerdown', retry, true);
       window.removeEventListener('keydown', retry, true);

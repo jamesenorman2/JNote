@@ -9,6 +9,7 @@ export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
 const GSI_SRC = 'https://accounts.google.com/gsi/client';
 const SIGNED_IN_HINT = 'jnote.signedIn';
 const TOKEN_KEY = 'jnote.token';
+const SIGN_IN_TIMEOUT_MS = 90_000;
 
 interface TokenResponse {
   access_token?: string;
@@ -116,7 +117,16 @@ export class GoogleAuth {
     const client = await this.ensureClient();
     if (this.pending) this.pending.reject(new Error('Superseded by a newer sign-in request'));
     return new Promise<string>((resolve, reject) => {
-      this.pending = { resolve, reject };
+      // Google's window can vanish without any answer (blocked, or lost when an installed phone app switches away).
+      // Never wait for ever: sync would stay stuck behind this request until the app was closed.
+      const timer = setTimeout(() => {
+        if (this.pending?.reject !== fail) return;
+        this.pending = null;
+        fail(new Error('Google sign-in did not answer. Tap "Sign in to sync" to try again.'));
+      }, SIGN_IN_TIMEOUT_MS);
+      const done = (t: string) => { clearTimeout(timer); resolve(t); };
+      const fail = (e: Error) => { clearTimeout(timer); reject(e); };
+      this.pending = { resolve: done, reject: fail };
       client.requestAccessToken({ prompt });
     });
   }
@@ -126,9 +136,14 @@ export class GoogleAuth {
     return this.request(this.hasSignedInBefore ? '' : 'consent');
   }
 
-  /** A valid access token, refreshed silently if it is about to expire. */
+  /**
+   * A valid access token. A new one needs Google's window, which browsers (phones especially) only allow straight after a
+   * tap or key press: without one, fail at once so sync shows "Sign in to sync" and the next tap signs in.
+   */
   getToken = async (): Promise<string> => {
     if (this.token && Date.now() < this.expiresAt - 60_000) return this.token;
+    const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
+    if (activation && !activation.isActive) throw new Error('Sign in again to keep syncing');
     return this.request('');
   };
 

@@ -88,7 +88,9 @@
 ## Sign-in persistence
 - `GoogleAuth` (token model) keeps the access token in localStorage (`jnote.token`, ~1h) so a refresh doesn't need Google again; cleared on sign-out.
 - Once it expires, a new token needs Google's popup, which browsers only allow from a click/key press: `WorkspaceView` retries on the first
-  interaction while sync status is `auth`. Truly silent renewal would need the auth-code flow with a refresh token via a Vercel function (needs a client secret; not built).
+  interaction while sync status is `auth`. `getToken()` never opens Google's window without a tap (`navigator.userActivation`): it fails at once so status
+  becomes `auth`; and any sign-in request gives up after 90 s (a lost popup in the installed Android app used to hang the sync queue for good).
+  A failed/closed sign-in re-arms the tap-to-retry. Truly silent renewal would need the auth-code flow with a refresh token via a Vercel function (needs a client secret; not built).
 
 ## Screen sizes (1080p to 4K)
 - Sizes are in `rem`; text is 15px, 16px from 1800px wide, and is **not** scaled further for 1440p/4K (James: "we don't need to make the words bigger"). Don't add `px` sizes for layout or type.
