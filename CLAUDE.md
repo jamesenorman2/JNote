@@ -101,6 +101,9 @@
   (proportions kept), Crop = drag edges in. Crop is non-destructive: `Box.crop {l,t,r,b}` fractions, stored as entries 5-8 of the `canvas:` header row.
   Right-click (mouse) or press-and-hold 500 ms (touch) on empty canvas opens Paste here / Text box here / Picture from file here; Ctrl+V on the canvas
   (outside a text box) pastes at the last pointer position. `navigator.clipboard.read()` may be refused: the notice then points to Ctrl+V / file.
+- Pictures in normal pages: `PictureView` (`src/ui/pictureView.ts`, plain-DOM ProseMirror node view used by the image extension). Click selects; corner = resize,
+  Crop = edge handles, Full width, View. Size and crop are stored in the Markdown image TITLE (`model/picture.ts`): `![a](p "w=320; crop=l,t,r,b")`, other
+  title text kept; the file is never changed. Other viewers (print, share, other Markdown apps) show the whole picture at full width.
 
 ## Library tree (replaced notebook dropdown + section tabs)
 - The left pane is one outline of **every top-level folder** (Projects, Proposals, Handbook, …), each expandable to any depth; any folder holds pages and
@@ -135,7 +138,7 @@
 
 ## Premium UI pass 1 (James chose: pure black, two passes, sidebar open by default)
 - Library sidebar collapses (header "Hide/Show library" button or Ctrl+\\, `jnote.side`) and is drag-resizable (`.resizer`, `jnote.sideW`, double-click resets); phones keep pane switching.
-- Pictures: framed (`.prose img`), hover ring, click opens `.lightbox` (Esc closes); dragging files over a page shows the `.dropzone` "Drop to attach" overlay (PageEditor).
+- Pictures: framed (`.prose img`), hover ring; click SELECTS (resize/crop, see below), the View button or double-click opens `.lightbox` (Esc closes); dragging files over a page shows the `.dropzone` "Drop to attach" overlay (PageEditor).
 - All controls ease between states (`--ease`), buttons press-scale, `prefers-reduced-motion` respected. Pass 2 (planned): OneNote import redesign as a stepper with skeletons, progress and success/error cards.
 
 ## Page surface and Back button

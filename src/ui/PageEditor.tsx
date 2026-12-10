@@ -52,6 +52,17 @@ function EditorInner({ ws, pageId, sectionId, title: initialTitle, initialBody, 
   const objectUrls = useRef<string[]>([]);
   const titleBox = useRef<HTMLInputElement>(null);
   const [zoomSrc, setZoomSrc] = useState<string>();
+  // Pictures are selected by a click (to resize or crop); their View button or a double-click opens the large view.
+  const paneRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onView = (e: Event) => {
+      if (!paneRef.current?.contains(e.target as Node)) return;
+      e.preventDefault();
+      setZoomSrc((e as CustomEvent<string>).detail);
+    };
+    document.addEventListener('jnote:view-picture', onView);
+    return () => document.removeEventListener('jnote:view-picture', onView);
+  }, []);
   const [dragging, setDragging] = useState(false);
   const dragDepth = useRef(0);
   const hasFiles = (e: React.DragEvent) => [...(e.dataTransfer?.types ?? [])].includes('Files');
@@ -135,8 +146,6 @@ function EditorInner({ ws, pageId, sectionId, title: initialTitle, initialBody, 
         return true;
       },
       handleClick: (_view, _pos, ev) => {
-        const img = (ev.target as HTMLElement).closest?.('img');
-        if (img && img.getAttribute('src')) setZoomSrc(img.currentSrc || img.src);
         const href = (ev.target as HTMLElement).closest?.('a')?.getAttribute('href');
         if (!href?.startsWith('_attachments/')) return false;
         ev.preventDefault();
@@ -202,6 +211,7 @@ function EditorInner({ ws, pageId, sectionId, title: initialTitle, initialBody, 
   return (
     <div
       className="editor-pane"
+      ref={paneRef}
       onDragEnter={(e) => { if (hasFiles(e)) { dragDepth.current++; setDragging(true); } }}
       onDragLeave={(e) => { if (hasFiles(e) && --dragDepth.current <= 0) { dragDepth.current = 0; setDragging(false); } }}
       onDrop={() => { dragDepth.current = 0; setDragging(false); }}
