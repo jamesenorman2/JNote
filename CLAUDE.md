@@ -221,3 +221,12 @@
   Clicking a page tab keeps the folder; clicking a folder tab opens it. Right-click / long-press a tab = colour menu.
 - Bookmark colours (`src/model/colors.ts`, tokens `--bm-*`): pages `color:` in front matter (`Repo.setPageColor`), folders `color` in their sidecar (`Repo.setFolderColor`); hex values
   (OneNote) shown as-is. Sidebar shows a dot; menus have "Colour…". `MenuItem` supports `swatch`/`checked`.
+
+## Settings (per device) and navigation options
+- `src/ui/settings.ts` (`settings.get/set/subscribe`, `useSettings`; localStorage `jnote.settings`, unknown/damaged values fall back to `DEFAULT_SETTINGS`). Panel: More → Settings… (`SettingsPanel.tsx`, switches).
+  James asked for these as options: **Folder overview cards** (on), **Folder tabs** (on), **Clickable path** (on), **Previous/next page** (on), **Three columns** (off), **Smart lists** (on).
+- Overview: `FolderOverview.tsx` when a folder is open and no page; cards = sub-folders, then pages (title, `snippetOf`, first picture via `firstImage` + `ws.attachments.get`, max 30 pictures, `shortDate`, colour). Helpers in `src/model/overview.ts`.
+- Path: `Crumbs.tsx` "Notebooks › A › B", each part drops down its folders and pages (40 max). Hidden on phones.
+- Prev/next: pages of the open page's folder in library order; pagebar buttons (desktop), Alt+↑/↓, phone swipe on `main.editor` (≥90px across, <45px down, <600ms, not on canvas/pictures/inputs or with a text selection).
+- Three columns: only from 1000px wide (`useMedia`); `.body.three` grid, `PageList.tsx` middle column (sort: library order / last edited / name, `jnote.listSort`), Outline `foldersOnly`.
+- Smart lists in the `.quick` area (foldable like Pinned/Recent): Edited today (`meta.modified` today), Open to-dos (bodies scanned 1.5 s after changes settle, `hasOpenTodo`), Inbox to sort (top-level folder named Inbox). 6 shown, then an "All N…" row.

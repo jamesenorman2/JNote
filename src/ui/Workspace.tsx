@@ -13,6 +13,12 @@ import { SyncBadge, SyncPanel } from './SyncPanel';
 import { toasts } from './toasts';
 import { Skeleton } from './Skeleton';
 import { FolderTabs } from './FolderTabs';
+import { FolderOverview } from './FolderOverview';
+import { Crumbs } from './Crumbs';
+import { PageList } from './PageList';
+import { SettingsPanel } from './SettingsPanel';
+import { useSettings } from './settings';
+import { hasOpenTodo, isSameDay, neighbour } from '../model/overview';
 import { BOOKMARK_COLORS } from '../model/colors';
 import { Outline } from './Outline';
 import type { SyncStatus } from '../sync/engine';
@@ -51,6 +57,14 @@ const loadNav = (): Nav => {
     return { open: [] };
   }
 };
+
+/** True while a media query matches (e.g. wide enough for three columns). */
+function useMedia(query: string): boolean {
+  return useSyncExternalStore(
+    (cb) => { const m = window.matchMedia(query); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); },
+    () => window.matchMedia(query).matches,
+  );
+}
 
 function useSyncStatus(ws: Workspace): SyncStatus {
   return useSyncExternalStore(
@@ -100,6 +114,10 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   const [showCapture, setShowCapture] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const prefs = useSettings();
+  const wide = useMedia('(min-width: 1000px)');
+  const threeCols = prefs.threeColumns && wide;
   const signInAgain = () => void session.auth.signIn().then(() => ws.engine.sync()).catch((e: Error) => toasts.error(friendlyError(e)));
   const [askStarted, setAskStarted] = useState(false); // once opened it stays mounted (hidden) so the conversation survives closing
   const [aiFor, setAiFor] = useState<string | null>(null);
@@ -132,7 +150,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   useEffect(() => localStorage.setItem(NAV_KEY, JSON.stringify(nav)), [nav]);
 
   // ---- Back button: step back through pages and close panels, instead of leaving the app ----------------
-  const overlayOpen = !!(palette || find || askOpen || syncOpen || showBin || importing || showCapture || sharing || historyFor || aiFor || moving);
+  const overlayOpen = !!(palette || find || askOpen || syncOpen || settingsOpen || showBin || importing || showCapture || sharing || historyFor || aiFor || moving);
   const overlayRef = useRef(false);
   overlayRef.current = overlayOpen;
   const pageKey = r.page ? (r.page.meta?.id ?? r.page.id) : '';
@@ -142,7 +160,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   const ixRef = useRef(ix);
   ixRef.current = ix;
   const closeAll = () => {
-    setPalette(false); setFind(null); setAskOpen(false); setSyncOpen(false); setShowBin(false); setImporting(false); setShowCapture(false);
+    setPalette(false); setFind(null); setAskOpen(false); setSyncOpen(false); setSettingsOpen(false); setShowBin(false); setImporting(false); setShowCapture(false);
     setSharing(null); setHistoryFor(null); setAiFor(null); setMoving(false);
   };
   const closeAllRef = useRef(closeAll);
@@ -235,6 +253,8 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         e.preventDefault(); // "/" anywhere outside the text puts the cursor in the search box
         setAskOpen(false);
         setPalette(true);
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !overlayRef.current) {
+        if (stepRef.current(e.key === 'ArrowUp' ? -1 : 1)) e.preventDefault(); // previous / next page in this folder
       } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'n') {
         e.preventDefault(); // Ctrl+N belongs to the browser, so a new page is Alt+N
         void addPageRef.current();
@@ -247,6 +267,34 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   /** The pages beside the selected one (its own folder), for ordering. */
   const pageRows = useMemo(() => pagesOf(ix, r.page && ix.byId.get(r.page.parentId)), [ix, r.page]);
   const selectedPageRow = pageRows.find((p) => p.node.id === r.page?.id);
+  // Previous / next page: the pages of the open page's folder, in library order (sub-pages included).
+  const prevPage = r.page ? neighbour(pageRows.map((p) => p.node), r.page.id, -1) : undefined;
+  const nextPage = r.page ? neighbour(pageRows.map((p) => p.node), r.page.id, 1) : undefined;
+  const stepRef = useRef<(d: 1 | -1) => boolean>(() => false);
+  stepRef.current = (d) => {
+    const to = prefs.pageStepping ? (d < 0 ? prevPage : nextPage) : undefined;
+    if (!to) return false;
+    setNav((n) => ({ open: n.open, folder: n.folder, page: to.id }));
+    return true;
+  };
+  // Phone: swipe left / right across the page for next / previous (not while selecting text or on canvas pages and pictures).
+  const swipe = useRef<{ x: number; y: number; t: number } | null>(null);
+  const onTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    const el = e.target as HTMLElement;
+    swipe.current = e.touches.length === 1 && !el.closest('.canvas, img, .pic-frame, input, textarea, .ftabs, .bottombar') ? { x: t.clientX, y: t.clientY, t: Date.now() } : null;
+  };
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const s0 = swipe.current;
+    swipe.current = null;
+    if (!s0 || window.innerWidth > 760) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - s0.x, dy = t.clientY - s0.y;
+    if (Math.abs(dx) < 90 || Math.abs(dy) > 45 || Date.now() - s0.t > 600) return;
+    if (window.getSelection()?.toString()) return;
+    stepRef.current(dx < 0 ? 1 : -1);
+  };
+
   const crumbs = r.page ? pathTo(ix, r.page.id).slice(0, -1).map((n) => n.name).join(' › ') : r.folder ? pathTo(ix, r.folder.id).map((n) => n.name).join(' › ') : '';
 
   const pinned = useMemo(
@@ -257,15 +305,15 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     try { return JSON.parse(localStorage.getItem('jnote.recent') ?? '[]') as string[]; } catch { return []; }
   });
   // Pinned / Recent headings fold their lists away; remembered on this device.
-  const [folded, setFolded] = useState<{ pinned?: boolean; recent?: boolean }>(() => {
-    try { return JSON.parse(localStorage.getItem('jnote.quickFolded') ?? '{}') as { pinned?: boolean; recent?: boolean }; } catch { return {}; }
+  const [folded, setFolded] = useState<Record<string, boolean | undefined>>(() => {
+    try { return JSON.parse(localStorage.getItem('jnote.quickFolded') ?? '{}') as Record<string, boolean>; } catch { return {}; }
   });
-  const toggleFold = (k: 'pinned' | 'recent') => setFolded((f) => {
+  const toggleFold = (k: string) => setFolded((f) => {
     const next = { ...f, [k]: !f[k] };
     localStorage.setItem('jnote.quickFolded', JSON.stringify(next));
     return next;
   });
-  const quickHead = (k: 'pinned' | 'recent', label: string, n: number) => (
+  const quickHead = (k: string, label: string, n: number) => (
     <h3><button className="quick-head" aria-expanded={!folded[k]} onClick={() => toggleFold(k)}>
       <span className="twisty" aria-hidden>{folded[k] ? '▸' : '▾'}</span>{label}{folded[k] ? <span className="count">{n}</span> : null}
     </button></h3>
@@ -284,6 +332,45 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     for (const n of ix.byId.values()) if (n.kind === 'page' && n.meta?.id) byMeta.set(n.meta.id, n);
     return recentIds.map((m) => byMeta.get(m)).filter((n): n is NodeRec => !!n && n.id !== r.page?.id).slice(0, 5);
   }, [ix, recentIds, r.page?.id]);
+  // Smart lists (Settings): worked out from what is on this device, so they also work offline.
+  const editedToday = useMemo(() => {
+    if (!prefs.smartLists) return [];
+    return [...ix.byId.values()]
+      .filter((n) => n.kind === 'page' && isSameDay(n.meta?.modified))
+      .sort((a, b) => (b.meta?.modified ?? '').localeCompare(a.meta?.modified ?? ''));
+  }, [ix, prefs.smartLists]);
+  const inbox = useMemo(() => {
+    const box = prefs.smartLists ? r.top.find((t) => t.name.toLowerCase() === 'inbox') : undefined;
+    return box ? { folder: box, pages: pagesBelow(ix, box).map((p) => p.node) } : undefined;
+  }, [ix, r.top, prefs.smartLists]);
+  const [todoIds, setTodoIds] = useState<string[]>([]);
+  useEffect(() => {
+    if (!prefs.smartLists) return;
+    let stop = false;
+    // Reading every page is not free: wait for typing to pause, then look for unticked boxes.
+    const t = setTimeout(() => {
+      const found: string[] = [];
+      void ws.db.bodies.each((b) => { if (hasOpenTodo(b.body)) found.push(b.id); }).then(() => { if (!stop) setTodoIds(found); }).catch(() => {});
+    }, 1500);
+    return () => { stop = true; clearTimeout(t); };
+  }, [ws, nodes, prefs.smartLists]);
+  const todoPages = useMemo(
+    () => todoIds.map((id) => ix.byId.get(id)).filter((n): n is NodeRec => !!n && n.kind === 'page')
+      .sort((a, b) => (b.meta?.modified ?? '').localeCompare(a.meta?.modified ?? '')),
+    [ix, todoIds],
+  );
+  const SMART_MAX = 6;
+  const smartList = (k: string, label: string, list: NodeRec[], more?: { label: string; run: () => void }) => list.length > 0 && (
+    <>
+      {quickHead(k, label, list.length)}
+      {!folded[k] && list.slice(0, SMART_MAX).map((n) => (
+        <button key={n.id} className={`page-row${n.id === r.page?.id ? ' active' : ''}`} onClick={() => void openPage(n.id)} title={n.meta?.title ?? n.name}>
+          <span className="name">{n.meta?.title ?? n.name}</span>
+        </button>
+      ))}
+      {!folded[k] && list.length > SMART_MAX && more && <button className="page-row more" onClick={more.run}>{more.label}</button>}
+    </>
+  );
   const allFolderIds = useMemo(() => [...ix.byId.values()].filter((n) => n.kind === 'folder' && n.name !== '.jnote' && n.name !== '_attachments').map((n) => n.id), [ix]);
 
   // New notebook / folder: an empty row appears in the tree with the cursor in it (no popup).
@@ -427,6 +514,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     { id: 'import', label: 'Import from OneNote', run: () => setImporting(true) },
     { id: 'capture', label: 'Capture from web, phone or email', run: () => setShowCapture(true) },
     { id: 'bin', label: 'Open the Bin', run: () => setShowBin(true) },
+    { id: 'settings', label: 'Settings (layout and navigation)', run: () => setSettingsOpen(true) },
     ...(r.page ? [
       { id: 'pin', label: r.page.meta?.pinned ? 'Unpin this page' : 'Pin this page', run: () => void ws.repo.setPagePinned(r.page!.id, !r.page!.meta?.pinned).then(() => toasts.ok(r.page!.meta?.pinned ? 'Unpinned' : 'Pinned to the top')) },
       { id: 'move', label: 'Move this page…', run: () => setMoving(true) },
@@ -547,6 +635,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
             { label: 'Capture from web, phone or email', onClick: () => setShowCapture(true) },
             { label: 'Import from OneNote', onClick: () => setImporting(true) },
             'sep',
+            { label: 'Settings…', onClick: () => setSettingsOpen(true) },
             { label: 'Sign out', onClick: onSignOut },
           ]}
         />
@@ -569,6 +658,8 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
           onClose={() => setSyncOpen(false)}
         />
       )}
+
+      {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
 
       {askStarted && (
         <div className="drop-backdrop" hidden={!askOpen} onMouseDown={(e) => e.target === e.currentTarget && setAskOpen(false)}>
@@ -659,7 +750,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
           )}
         </main>
       ) : (
-        <div className={`body pane-${mobilePane}${sideOpen ? '' : ' side-hidden'}${resizing ? ' resizing' : ''}`} style={{ ['--side-w' as string]: `${sideW}rem` }}>
+        <div className={`body pane-${mobilePane}${sideOpen ? '' : ' side-hidden'}${resizing ? ' resizing' : ''}${threeCols ? ' three' : ''}`} style={{ ['--side-w' as string]: `${sideW}rem` }}>
           <aside className="pages library" aria-label="Library" onContextMenu={(e) => { e.preventDefault(); setBgMenu({ x: e.clientX, y: e.clientY }); }}>
             {bgMenu && <ContextMenu x={bgMenu.x} y={bgMenu.y} items={[
               { label: 'New notebook', onClick: () => addTopFolder() },
@@ -667,7 +758,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
               { label: 'Collapse all', onClick: () => setNav({ open: [], folder: r.picked?.id, page: r.page?.id }) },
               { label: 'Expand all', onClick: () => setNav({ open: allFolderIds, folder: r.picked?.id, page: r.page?.id }) },
             ]} onClose={() => setBgMenu(undefined)} />}
-            {(pinned.length > 0 || recent.length > 0) && (
+            {(pinned.length > 0 || recent.length > 0 || editedToday.length > 0 || todoPages.length > 0 || (inbox?.pages.length ?? 0) > 0) && (
               <div className="quick">
                 {pinned.length > 0 && quickHead('pinned', 'Pinned', pinned.length)}
                 {!folded.pinned && pinned.map((n) => (
@@ -681,6 +772,13 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
                     <span className="name">{n.meta?.title ?? n.name}</span>
                   </button>
                 ))}
+                {prefs.smartLists && (
+                  <>
+                    {smartList('today', 'Edited today', editedToday, { label: `All ${editedToday.length}: search by date…`, run: () => setFind({ tab: 'search' }) })}
+                    {smartList('todos', 'Open to-dos', todoPages, { label: `All ${todoPages.length} pages with to-dos…`, run: () => setFind({ tab: 'todos' }) })}
+                    {inbox && smartList('inbox', 'Inbox to sort', inbox.pages, { label: `All ${inbox.pages.length} in the Inbox…`, run: () => openFolder(inbox.folder.id) })}
+                  </>
+                )}
               </div>
             )}
             <div className="lib-head">
@@ -688,6 +786,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
               <button className="ghost small plus" aria-label="New notebook" title="New notebook" onClick={() => addTopFolder()}>＋</button>
             </div>
             <Outline
+              foldersOnly={threeCols}
               menuFor={menuFor}
               draft={draft}
               onDraft={(n) => void finishDraft(n)}
@@ -718,11 +817,22 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
             <p className="side-tip">Right-click anything for options.</p>
           </aside>
           <div className="resizer" role="separator" aria-orientation="vertical" aria-label="Resize library" onPointerDown={startResize} onDoubleClick={() => setSideW(17.5)} />
-          <main className="editor">
+          {threeCols && (
+            <PageList ws={ws} ix={ix} folder={r.folder} pageId={r.page?.id} onOpenPage={openPageTab} onAddPage={() => void addPage()} menuFor={menuFor} />
+          )}
+          <main className="editor" onTouchStart={prefs.pageStepping ? onTouchStart : undefined} onTouchEnd={prefs.pageStepping ? onTouchEnd : undefined}>
             <div className="pagebar">
               <button className="back" onClick={() => setMobilePane('pages')}>‹ Library</button>
-              {crumbs && <span className="crumbs" title={crumbs}>{crumbs}</span>}
+              {prefs.pathMenus
+                ? <Crumbs ix={ix} folder={r.folder} page={r.page} onOpenFolder={openFolderTab} onOpenPage={openPageTab} />
+                : crumbs && <span className="crumbs" title={crumbs}>{crumbs}</span>}
               <span className="grow" />
+              {r.page && prefs.pageStepping && (prevPage || nextPage) && (
+                <span className="stepper">
+                  <button className="ghost" disabled={!prevPage} title={prevPage ? `Previous: ${prevPage.meta?.title ?? prevPage.name} (Alt+↑)` : 'First page in this folder'} onClick={() => stepRef.current(-1)}>‹ Prev</button>
+                  <button className="ghost" disabled={!nextPage} title={nextPage ? `Next: ${nextPage.meta?.title ?? nextPage.name} (Alt+↓)` : 'Last page in this folder'} onClick={() => stepRef.current(1)}>Next ›</button>
+                </span>
+              )}
               {r.page && selectedPageRow && (
                 <>
                   <button className="ghost" title="AI: tidy, summarise, action items, tags" onClick={() => setAiFor(r.page!.id)}>AI</button>
@@ -747,7 +857,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
                 </>
               )}
             </div>
-            {r.folder && (
+            {r.folder && prefs.folderTabs && (
               <FolderTabs
                 ix={ix}
                 folder={r.folder}
@@ -761,6 +871,17 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
             {colourMenu && <ContextMenu x={colourMenu.x} y={colourMenu.y} items={colourItems(colourMenu.node)} onClose={() => setColourMenu(undefined)} />}
             {r.page ? (
               <PageEditor key={r.page.meta?.id ?? r.page.id} ws={ws} pageId={r.page.id} />
+            ) : r.folder && prefs.folderOverview ? (
+              <FolderOverview
+                ws={ws}
+                ix={ix}
+                folder={r.folder}
+                onOpenPage={openPageTab}
+                onOpenFolder={openFolderTab}
+                menuFor={menuFor}
+                onAddPage={() => void addPage()}
+                onAddFolder={() => addFolder(r.folder!)}
+              />
             ) : (
               <div className="editor-empty">
                 {r.folder ? (
@@ -770,7 +891,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
                       const onlyFolders = !r.pages.length && (ix.kids.get(r.folder.id) ?? []).some((k) => k.kind === 'folder');
                       return (
                         <>
-                          <p>{r.pages.length ? `Choose a page from the tabs above, or add a new one to “${r.folder.name}”.` : onlyFolders ? `“${r.folder.name}” holds folders. Choose one from the tabs above.` : `“${r.folder.name}” has no pages yet.`}</p>
+                          <p>{r.pages.length ? `Choose a page${prefs.folderTabs ? ' from the tabs above' : ' in the library'}, or add a new one to “${r.folder.name}”.` : onlyFolders ? `“${r.folder.name}” holds folders. Choose one${prefs.folderTabs ? ' from the tabs above' : ' in the library'}.` : `“${r.folder.name}” has no pages yet.`}</p>
                           <div className="row">
                             {!onlyFolders && <button onClick={() => void addPage()}>＋ Add page</button>}
                             <button className="ghost" onClick={() => void addFolder(r.folder!)}>＋ Folder inside</button>

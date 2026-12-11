@@ -40,7 +40,7 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
     <div ref={box} className="menu-pop fixed ctx" role="menu" style={{ ['--x' as string]: `${pos.x}px`, ['--y' as string]: `${pos.y}px` }} onKeyDown={move}>
       {items.map((it, i) =>
         it === 'sep' ? <hr key={i} /> : (
-          <button key={it.label} role="menuitem" className={it.danger ? 'danger' : ''} disabled={it.disabled} onClick={() => { onClose(); it.onClick(); }}>{it.swatch !== undefined && <span className="swatch" style={{ background: it.swatch }} />}{it.label}{it.checked && <span className="tick"> ✓</span>}</button>
+          <button key={`${i}:${it.label}`} role="menuitem" className={it.danger ? 'danger' : ''} disabled={it.disabled} onClick={() => { onClose(); it.onClick(); }}>{it.swatch !== undefined && <span className="swatch" style={{ background: it.swatch }} />}{it.label}{it.checked && <span className="tick"> ✓</span>}</button>
         ),
       )}
     </div>

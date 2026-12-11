@@ -68,11 +68,13 @@ function NameInput({ initial = '', placeholder, onDone }: { initial?: string; pl
 }
 
 /** The library: every top-level folder, expandable to any depth, with pages inside. */
-export function Outline({ rows, pageId, folderId, actions, menuFor, draft, onDraft, renamingId, onRename }: {
+export function Outline({ rows, pageId, folderId, actions, menuFor, draft, onDraft, renamingId, onRename, foldersOnly }: {
   rows: OutlineRow[]; pageId?: string; folderId?: string; actions: OutlineActions; menuFor: (node: NodeRec) => MenuItem[];
   /** A new notebook (parentId null) or folder being named right now. */
   draft?: { parentId: string | null }; onDraft: (name: string | null) => void;
   renamingId?: string; onRename: (id: string, name: string | null) => void;
+  /** Three-column layout: pages are listed in the middle column, so the library shows folders only (no page or "Add new page" rows). */
+  foldersOnly?: boolean;
 }) {
   const [ctx, setCtx] = useState<{ x: number; y: number; node: NodeRec }>();
   const openMenu = (e: React.MouseEvent, node: NodeRec) => { e.preventDefault(); e.stopPropagation(); setCtx({ x: e.clientX, y: e.clientY, node }); };
@@ -212,9 +214,10 @@ export function Outline({ rows, pageId, folderId, actions, menuFor, draft, onDra
         const openStack: { f: OutlineRow; pages: boolean; folders: boolean }[] = [];
         const close = () => {
           const { f, pages, folders } = openStack.pop()!;
-          if (pages || !folders) items.push(addRow(f));
+          if (!foldersOnly && (pages || !folders)) items.push(addRow(f));
         };
         for (const r of rows) {
+          if (foldersOnly && r.kind === 'page') continue;
           while (openStack.length && openStack[openStack.length - 1].f.depth >= r.depth) close();
           const parent = openStack[openStack.length - 1];
           if (parent) {
