@@ -48,7 +48,7 @@
 - Capture: `src/capture/clip.ts` + `CaptureView` handle `/capture?title=&url=&text=` (bookmarklet, PWA share target in the manifest,
   iOS Shortcut) and write a page into `Inbox/` (waits for the first sync so it never creates a second Inbox).
   `tools/capture/gmail-to-jnote.gs` is the Gmail Apps Script (tested with fakes in `tools/capture/gmail.test.ts`); UI help: `CaptureHelp`.
-- Inbox is an ordinary top-level folder. There are no dated/daily pages (removed on request); an old `Daily` folder in Drive is just another folder.
+- Inbox is an ordinary top-level folder; if deleted, app captures (`Repo.inboxId`) and the Gmail script both recreate it. There are no dated/daily pages (removed on request); an old `Daily` folder in Drive is just another folder.
 - `Repo.movePage` + engine: Drive move plus the page's `_attachments/<id>` folder follows. `Workspace.openPage` reads fresh DB data
   (the on-screen index can be stale right after a create/move).
 - `README-for-AI.md` in Drive is versioned (`<!-- jnote-readme: N -->`) and refreshed by `ensureJNoteRoot` when out of date.

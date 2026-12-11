@@ -92,7 +92,10 @@ function findFolder(parent, name) {
 }
 
 function inboxFolder() {
-  return findFolder(findFolder(findFolder(DriveApp.getRootFolder(), CONFIG.PARENT_FOLDER), CONFIG.ROOT_FOLDER), 'Inbox');
+  var root = findFolder(findFolder(DriveApp.getRootFolder(), CONFIG.PARENT_FOLDER), CONFIG.ROOT_FOLDER);
+  // The Inbox may have been deleted in the app: make a new one rather than stop (the app shows it as an ordinary notebook).
+  var it = root.getFoldersByName('Inbox');
+  return it.hasNext() ? it.next() : root.createFolder('Inbox');
 }
 
 function uniqueName(folder, name) {

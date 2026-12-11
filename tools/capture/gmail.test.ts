@@ -44,10 +44,10 @@ describe('gmail-to-jnote.gs', () => {
     expect(parsed.body).not.toContain('quoted old text');
   });
 
-  it('files labelled threads into Inbox, saves attachments, and swaps the label', () => {
+  it.each([true, false])('files labelled threads into Inbox (Inbox exists: %s), saves attachments, and swaps the label', (inboxExists) => {
     const files: Array<{ folder: string; name: string; content?: string }> = [];
     const folderObj = (path: string): any => ({
-      getFoldersByName: (n: string) => { const hit = created.has(`${path}/${n}`) || n === '0 - Ai Brain' || n === 'JNote' || n === 'Inbox'; let used = !hit; return { hasNext: () => !used, next: () => { used = true; return folderObj(`${path}/${n}`); } }; },
+      getFoldersByName: (n: string) => { const hit = created.has(`${path}/${n}`) || n === '0 - Ai Brain' || n === 'JNote' || (inboxExists && n === 'Inbox'); let used = !hit; return { hasNext: () => !used, next: () => { used = true; return folderObj(`${path}/${n}`); } }; },
       createFolder: (n: string) => { created.add(`${path}/${n}`); return folderObj(`${path}/${n}`); },
       getFilesByName: (n: string) => { const hit = files.some((f) => f.folder === path && f.name === n); let used = !hit; return { hasNext: () => !used }; },
       createFile: (a: any, content?: string) => { files.push(typeof a === 'string' ? { folder: path, name: a, content } : { folder: path, name: a.name }); return {}; },
@@ -71,6 +71,7 @@ describe('gmail-to-jnote.gs', () => {
     const pid = /^id: (\S+)$/m.exec(page.content!)![1];
     expect(page.content).toContain(`](_attachments/${pid}/plan.pdf)`);
     expect(files.find((f) => f.name === 'plan.pdf')!.folder).toMatch(new RegExp(`_attachments/${pid}$`));
+    expect(created.has('/0 - Ai Brain/JNote/Inbox')).toBe(!inboxExists);
     expect(removed).toEqual(['JNote']);
     expect(added).toEqual(['JNote/done']);
   });
