@@ -1,3 +1,4 @@
+import { friendlyError } from '../model/friendly';
 import { useEffect, useRef, useState } from 'react';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { Session, Workspace } from '../auth/session';
@@ -55,7 +56,7 @@ export function AskView({ ws, session, onOpen, onClose }: { ws: Workspace; sessi
         note: r.stopped === 'turns' ? 'I stopped searching because it was taking too many steps. Ask again more specifically.' : r.stopped === 'length' ? 'The answer was cut short.' : r.stopped === 'refusal' ? 'Claude declined to answer that.' : undefined,
       });
     } catch (e) {
-      update({ error: (e as Error).name === 'AbortError' ? 'Stopped.' : (e as Error).message });
+      update({ error: (e as Error).name === 'AbortError' ? 'Stopped.' : friendlyError(e) });
     } finally {
       setBusy(false);
       setStatus('');
@@ -76,7 +77,7 @@ export function AskView({ ws, session, onOpen, onClose }: { ws: Workspace; sessi
       notes.current = undefined; // the notes changed: read them again next time
       set({ state: 'applied', nodeId, error: undefined });
     } catch (e) {
-      set({ error: (e as Error).message });
+      set({ error: friendlyError(e) });
     }
   }
 

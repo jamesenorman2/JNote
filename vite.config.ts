@@ -15,7 +15,7 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt', // a new version waits for "Reload" (main.tsx) instead of reloading under the person mid-sentence
       includeAssets: ['icon.svg', 'favicon-32.png', 'apple-touch-icon.png'],
       manifest: {
         name: 'JNote',
@@ -36,7 +36,7 @@ export default defineConfig({
       },
       workbox: {
         // Google APIs are never cached by the service worker; offline data comes from IndexedDB (Phase 1).
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/privacy/],
         // The PDF reader's worker is large and only needed when reading PDFs: cache it the first time it is used.
         runtimeCaching: [{ urlPattern: /\/assets\/pdf\.worker.*\.mjs$/, handler: 'CacheFirst', options: { cacheName: 'pdf-worker' } }],
       },

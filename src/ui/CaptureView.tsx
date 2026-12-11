@@ -1,3 +1,4 @@
+import { friendlyError } from '../model/friendly';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Workspace } from '../auth/session';
 import { clipToPage, type CaptureParams } from '../capture/clip';
@@ -28,7 +29,7 @@ export function CaptureView({ ws, capture, onDone }: { ws: Workspace; capture: C
         history.replaceState(null, '', '/'); // a reload must not save it twice
         setSaved(clip.title);
       } catch (e) {
-        setError((e as Error).message);
+        setError(friendlyError(e));
       }
     })();
   }, [ready, ws, capture]);

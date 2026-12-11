@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { Skeleton } from './Skeleton';
+import { friendlyError } from '../model/friendly';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { Editor } from '@tiptap/react';
@@ -23,14 +25,20 @@ export function PageEditor({ ws, pageId }: { ws: Workspace; pageId: string }) {
 
   useEffect(() => {
     setLoadError(undefined);
-    if (node && !node.loaded) ws.engine.ensureLoaded(pageId).catch((e) => setLoadError((e as Error).message));
+    if (node && !node.loaded) ws.engine.ensureLoaded(pageId).catch((e) => setLoadError(friendlyError(e)));
   }, [ws, pageId, node?.loaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!node) return null;
   // A page whose text is being refreshed from Drive keeps showing the text we have (the editor updates in place);
   // "Loading…" is only for a page we have never had.
   if (!bodyRec) {
-    return <div className="editor-empty muted">{loadError ? `Couldn't load this page (${loadError}). It will retry when you're online.` : 'Loading…'}</div>;
+    if (loadError) return <div className="editor-empty muted">Couldn't open this page yet: {loadError}. It will try again when you're online.</div>;
+    return (
+      <div className="editor-loading">
+        <h1 className="page-title-static">{node.meta?.title ?? node.name.replace(/\.md$/, '')}</h1>
+        <Skeleton lines={6} label="Downloading this page from Google Drive…" />
+      </div>
+    );
   }
   // `rev` only changes when the page was edited elsewhere, so the editor reloads then and not while you type.
   // The key uses the page's permanent id (not the node id, which changes once when the page first syncs),

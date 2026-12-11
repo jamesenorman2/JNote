@@ -6,7 +6,10 @@ import { indexNodes, pagesOf, pathTo } from '../model/tree';
 import type { NodeRec } from '../store/db';
 import { Version } from './Version';
 import { SearchBox, type Command, type FolderMatch } from './SearchBox';
+import { friendlyError } from '../model/friendly';
+import { SyncBadge, SyncPanel } from './SyncPanel';
 import { toasts } from './toasts';
+import { Skeleton } from './Skeleton';
 import { Outline } from './Outline';
 import type { SyncStatus } from '../sync/engine';
 import { PageEditor } from './PageEditor';
@@ -52,33 +55,6 @@ function useSyncStatus(ws: Workspace): SyncStatus {
   );
 }
 
-function clock(t?: number): string {
-  return t ? new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-}
-
-function SyncBadge({ status, onSignIn, onRetry }: { status: SyncStatus; onSignIn: () => void; onRetry: () => void }) {
-  const { state, pending, loading } = status;
-  const waiting = pending ? ` · ${pending} waiting` : '';
-  if (state === 'auth')
-    return (
-      <button className="badge warn" onClick={onSignIn} title="Your changes are saved on this device and will upload after you sign in">
-        Sign in to sync{waiting}
-      </button>
-    );
-  if (state === 'offline') return <span className="badge warn" title="Changes are saved on this device and upload when you are back online">Offline{waiting} · saved on this device</span>;
-  if (state === 'error')
-    return (
-      <span className="badge bad syncerr" role="alert">
-        <span className="syncerr-msg" title={status.message}>Sync problem{status.message ? `: ${status.message}` : ''}</span>
-        {pending ? ` · ${pending} waiting` : ''}
-        <button className="ghost" onClick={onRetry}>Retry</button>
-      </span>
-    );
-  if (loading > 0) return <span className="badge">Downloading {loading} page{loading === 1 ? '' : 's'}…</span>;
-  if (state === 'syncing' || pending > 0) return <span className="badge" title="Saved on this device, uploading to Drive">Saved here · uploading{pending ? ` (${pending})` : '…'}</span>;
-  return <span className="badge ok" title="Everything is saved in Google Drive">Saved to Drive{status.lastSync ? ` · ${clock(status.lastSync)}` : ' ✓'}</span>;
-}
-
 export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; session: Session; onSignOut: () => void }) {
   const status = useSyncStatus(ws);
   useEffect(() => session.auth.preload(), [session]);
@@ -119,6 +95,8 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   const [moving, setMoving] = useState(false);
   const [showCapture, setShowCapture] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
+  const signInAgain = () => void session.auth.signIn().then(() => ws.engine.sync()).catch((e: Error) => toasts.error(friendlyError(e)));
   const [askStarted, setAskStarted] = useState(false); // once opened it stays mounted (hidden) so the conversation survives closing
   const [aiFor, setAiFor] = useState<string | null>(null);
   const [sharing, setSharing] = useState<{ folder?: NodeRec } | null>(null);
@@ -150,7 +128,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   useEffect(() => localStorage.setItem(NAV_KEY, JSON.stringify(nav)), [nav]);
 
   // ---- Back button: step back through pages and close panels, instead of leaving the app ----------------
-  const overlayOpen = !!(palette || find || askOpen || showBin || importing || showCapture || sharing || historyFor || aiFor || moving);
+  const overlayOpen = !!(palette || find || askOpen || syncOpen || showBin || importing || showCapture || sharing || historyFor || aiFor || moving);
   const overlayRef = useRef(false);
   overlayRef.current = overlayOpen;
   const pageKey = r.page ? (r.page.meta?.id ?? r.page.id) : '';
@@ -160,7 +138,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   const ixRef = useRef(ix);
   ixRef.current = ix;
   const closeAll = () => {
-    setPalette(false); setFind(null); setAskOpen(false); setShowBin(false); setImporting(false); setShowCapture(false);
+    setPalette(false); setFind(null); setAskOpen(false); setSyncOpen(false); setShowBin(false); setImporting(false); setShowCapture(false);
     setSharing(null); setHistoryFor(null); setAiFor(null); setMoving(false);
   };
   const closeAllRef = useRef(closeAll);
@@ -344,9 +322,38 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     const cur = ix.byId.get(id);
     if (name && cur && name !== cur.name) await ws.repo.renameFolder(id, name);
   }
+  /** Delete with Undo instead of "Are you sure?" (only a whole notebook still asks first). */
   async function remove(id: string, what: string, name: string) {
-    if (!(await dialogs.confirm(`Delete ${what} “${name}”? It moves to the Bin, where it can be restored.`, { okLabel: 'Delete', danger: true }))) return;
-    await ws.repo.deleteNode(id);
+    if (what === 'notebook' && !(await dialogs.confirm(`Delete the notebook “${name}” and everything in it? It moves to the Bin, where it can be restored.`, { okLabel: 'Delete', danger: true }))) return;
+    const driveId = await ws.db.currentId(id);
+    const undo = await ws.repo.deleteNode(id);
+    if (!undo) return;
+    toasts.show(`Deleted “${name}”`, {
+      action: {
+        label: 'Undo',
+        run: () => void (async () => {
+          if (await undo()) return toasts.ok(`“${name}” is back`);
+          // Already moved to the Bin in Drive: bring it back from there.
+          const item = (await ws.bin.list()).find((b) => b.id === driveId);
+          if (!item) throw new Error(`“${name}” is in the Bin (More → Bin) but could not be restored automatically.`);
+          await ws.bin.restore(item, ws.rootId);
+          toasts.ok(`“${name}” is back`);
+        })().catch((e: Error) => toasts.error(friendlyError(e))),
+      },
+      ms: 8000,
+    });
+  }
+  /** Move a page, with Undo (back to the folder it came from). */
+  async function movePageTo(pageId: string, folderId: string, open = true) {
+    const before = (await ws.db.nodes.get(await ws.db.currentId(pageId)))?.parentId;
+    await ws.repo.movePage(pageId, folderId);
+    if (open) await openPage(pageId);
+    const to = ix.byId.get(folderId)?.name ?? 'the folder';
+    if (before && before !== folderId)
+      toasts.show(`Moved to “${to}”`, {
+        action: { label: 'Undo', run: () => void ws.repo.movePage(pageId, before).catch((e: Error) => toasts.error(friendlyError(e))) },
+        ms: 8000,
+      });
   }
   function toggleFolder(folder: NodeRec) {
     const open = new Set(r.open);
@@ -447,7 +454,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         { label: 'Promote (move up a level)', disabled: nb, onClick: () => void ws.repo.promoteFolder(node.id).then((ok) => ok && toasts.ok('Moved up a level')) },
         { label: 'Demote (put inside the folder above)', onClick: () => void ws.repo.demoteFolder(node.id).then((ok) => { if (ok) toasts.ok('Moved inside the folder above'); else toasts.ok('Nothing above to move into') }) },
         'sep',
-        { label: nb ? 'Delete notebook…' : 'Delete folder…', danger: true, onClick: () => void remove(node.id, nb ? 'notebook' : 'folder', node.name) },
+        { label: nb ? 'Delete notebook…' : 'Delete folder', danger: true, onClick: () => void remove(node.id, nb ? 'notebook' : 'folder', node.name) },
       ];
     }
     const title = node.meta?.title ?? node.name;
@@ -456,12 +463,18 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
       { label: 'Rename page', onClick: () => onPage(node, () => setTimeout(() => { const t = document.querySelector<HTMLInputElement>('.title'); t?.focus(); t?.select(); }, 60)) },
       { label: 'Move to…', onClick: () => onPage(node, () => setMoving(true)) },
       'sep',
-      { label: 'Delete page…', danger: true, onClick: () => void remove(node.id, 'page', title) },
+      { label: 'Delete page', danger: true, onClick: () => void remove(node.id, 'page', title) },
     ];
   };
   const [bgMenu, setBgMenu] = useState<{ x: number; y: number }>();
 
-  if (!nodes) return <div className="shell"><p className="muted pad">Opening your notes…</p></div>;
+  if (!nodes)
+    return (
+      <div className="shell-loading">
+        <div className="sk-side"><Skeleton lines={9} /></div>
+        <div className="sk-main"><Skeleton title lines={6} label="Opening your notes…" /></div>
+      </div>
+    );
 
   const pageActions = (action: 'up' | 'down' | 'indent' | 'outdent') => r.page && ws.repo.reorderPage(r.page.id, action);
 
@@ -482,7 +495,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
           findFolders={findFolders}
         />
         <span className="grow" />
-        <SyncBadge status={status} onSignIn={() => session.auth.signIn().then(() => ws.engine.sync()).catch(() => {})} onRetry={() => void ws.engine.sync()} />
+        <SyncBadge status={status} onClick={() => (status.state === 'auth' ? signInAgain() : setSyncOpen((o) => !o))} />
         <button className="ghost" title="Ask questions about your notes" onClick={() => { setPalette(false); setAskStarted(true); setAskOpen((o) => !o); }}>Ask</button>
         <Menu
           label="More"
@@ -502,6 +515,17 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         <div className="overlay">
           <FindView ws={ws} drive={session.drive} initialTab={find.tab} initialTag={find.tag} onOpen={(id) => void openPage(id)} onClose={() => setFind(null)} />
         </div>
+      )}
+
+      {syncOpen && (
+        <SyncPanel
+          ws={ws}
+          status={status}
+          staysSignedIn={session.auth.usesServer}
+          onSignIn={signInAgain}
+          onOpenPage={(id) => { setSyncOpen(false); void openPage(id); }}
+          onClose={() => setSyncOpen(false)}
+        />
       )}
 
       {askStarted && (
@@ -544,8 +568,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
           onPick={async (folderId) => {
             const id = r.page!.id;
             setMoving(false);
-            await ws.repo.movePage(id, folderId);
-            await openPage(id);
+            await movePageTo(id, folderId).catch((e: Error) => toasts.error(friendlyError(e)));
           }}
         />
       )}
@@ -640,13 +663,13 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
                 remove: (folder) => void remove(folder.id, 'folder', folder.name),
                 print: (folder) => void print(folder),
                 share: (folder) => setSharing({ folder }),
-                moveInto: (pageId, folder) => void ws.repo.movePage(pageId, folder.id).then(() => openPage(pageId)).catch((err: Error) => dialogs.notify(err.message)),
+                moveInto: (pageId, folder) => void movePageTo(pageId, folder.id).catch((err: Error) => toasts.error(friendlyError(err))),
                 place: (pageId, target, pos) =>
                   void (async () => {
                     const moved = ix.byId.get(pageId);
                     if (moved && moved.parentId !== target.parentId) await ws.repo.movePage(pageId, target.parentId);
                     await ws.repo.placePage(pageId, target.id, pos);
-                  })().catch((err: Error) => dialogs.notify(err.message)),
+                  })().catch((err: Error) => toasts.error(friendlyError(err))),
               }}
             />
             <p className="side-tip">Right-click anything for options.</p>
@@ -675,7 +698,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
                       { label: 'Print or save as PDF', onClick: () => void print() },
                       { label: 'Page history and restore', onClick: () => setHistoryFor(r.page!.id) },
                       'sep',
-                      { label: 'Delete page…', danger: true, onClick: () => remove(r.page!.id, 'page', r.page!.meta?.title ?? r.page!.name) },
+                      { label: 'Delete page', danger: true, onClick: () => remove(r.page!.id, 'page', r.page!.meta?.title ?? r.page!.name) },
                     ]}
                   />
                 </>

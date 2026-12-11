@@ -14,6 +14,7 @@ import { parseBoxes, splitBlocks } from '../model/canvas';
 import { fileNameFromTitle, isPageFile, parsePage, serializePage, stripExt, uniqueName, type PageMeta } from '../model/page';
 import { parseSidecar, serializeSidecar, sidecarFileName, SIDECAR_NAMES } from '../model/sidecar';
 import type { BodyRec, JNoteDB, NodeRec } from '../store/db';
+import { friendlyError } from '../model/friendly';
 
 export interface SyncStatus {
   state: 'idle' | 'syncing' | 'offline' | 'auth' | 'error';
@@ -25,7 +26,13 @@ export interface SyncStatus {
   message?: string;
   /** Things the user should know about (e.g. a conflict copy was made). */
   notices: string[];
+  /** The most recent problem (kept after it clears, for the sync panel). */
+  lastError?: { message: string; technical: string; at: number };
+  /** Recent sync events, newest last (at most 30), for the sync panel. */
+  log: SyncLogEntry[];
 }
+
+export interface SyncLogEntry { at: number; text: string; kind: 'ok' | 'info' | 'warn' | 'error' }
 
 const JSON_MIME = 'application/json';
 
@@ -46,7 +53,7 @@ async function pool<T>(items: T[], size: number, fn: (item: T) => Promise<void>)
 }
 
 export class SyncEngine {
-  status: SyncStatus = { state: 'idle', pending: 0, loading: 0, notices: [] };
+  status: SyncStatus = { state: 'idle', pending: 0, loading: 0, notices: [], log: [] };
   private chain: Promise<unknown> = Promise.resolve();
   private listeners = new Set<() => void>();
   private pushTimer: ReturnType<typeof setTimeout> | undefined;
@@ -76,6 +83,14 @@ export class SyncEngine {
   }
   private notice(text: string): void {
     this.set({ notices: [...this.status.notices, text] });
+    this.record(text, 'warn');
+  }
+  /** Add to the activity log; a repeat of the latest line just updates its time. */
+  private record(text: string, kind: SyncLogEntry['kind']): void {
+    const log = this.status.log;
+    const last = log[log.length - 1];
+    const next = last && last.text === text ? [...log.slice(0, -1), { ...last, at: Date.now() }] : [...log, { at: Date.now(), text, kind }];
+    this.set({ log: next.slice(-30) });
   }
   async refreshPending(): Promise<void> {
     const nodes = await this.db.nodes.toArray();
@@ -127,11 +142,15 @@ export class SyncEngine {
     if (this.waiting) return this.waiting;
     const run = this.enqueue(async () => {
       this.waiting = null;
+      const prior = this.status.state;
       this.set({ state: 'syncing' });
       try {
+        const before = this.status.pending;
         await this.pull();
         await this.push();
         this.set({ state: 'idle', lastSync: Date.now(), message: undefined });
+        if (before > 0) this.record(`Uploaded ${before} change${before === 1 ? '' : 's'} to Drive`, 'ok');
+        else if (prior !== 'idle' || this.status.log.length === 0) this.record('In step with Google Drive', 'ok');
       } catch (e) {
         this.handleError(e);
       } finally {
@@ -144,9 +163,18 @@ export class SyncEngine {
   }
 
   private handleError(e: unknown): void {
-    if (isAuthError(e)) this.set({ state: 'auth', message: 'Sign in again to keep syncing' });
-    else if (isNetworkError(e)) this.set({ state: 'offline', message: 'Offline: changes are saved on this device' });
-    else this.set({ state: 'error', message: (e as Error).message || 'Sync failed' });
+    const technical = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+    if (isAuthError(e)) {
+      this.set({ state: 'auth', message: 'Sign in again to keep syncing' });
+      this.record('Google asked to sign in again', 'warn');
+    } else if (isNetworkError(e)) {
+      this.set({ state: 'offline', message: 'Offline: changes are saved on this device' });
+      this.record("Couldn't reach Google Drive (offline)", 'info');
+    } else {
+      const message = friendlyError(e);
+      this.set({ state: 'error', message, lastError: { message, technical, at: Date.now() } });
+      this.record(message, 'error');
+    }
   }
 
   // ---- pull -----------------------------------------------------------------------------

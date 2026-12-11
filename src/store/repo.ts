@@ -4,12 +4,15 @@ import { indent, move, moveTo, outdent } from '../model/order';
 import { folderChildren, indexNodes, notebooks, pagesOf } from '../model/tree';
 import type { PageOrderEntry } from '../model/sidecar';
 import { boxesToHeader, canvasToFlow, flowToCanvas, joinBlocks, parseBoxes, splitBlocks, type Box } from '../model/canvas';
-import type { JNoteDB, NodeRec } from './db';
+import type { BodyRec, JNoteDB, NodeRec } from './db';
 
 /**
  * Everything the UI does to notes. All changes are written to the local database first (so they work offline)
  * and flagged for the sync engine to send to Drive.
  */
+/** Puts a change back. Resolves false when it can no longer be undone locally (e.g. the deletion already reached Drive). */
+export type Undo = () => Promise<boolean>;
+
 export class Repo {
   constructor(
     private readonly db: JNoteDB,
@@ -261,13 +264,42 @@ export class Repo {
   }
 
   /** Delete a page, section, group or notebook. Synced items go to Drive's bin, so they can be recovered there. */
-  async deleteNode(nodeId: string): Promise<void> {
+  async deleteNode(nodeId: string): Promise<Undo | undefined> {
     const id = await this.live(nodeId);
     const node = await this.db.nodes.get(id);
     if (!node) return;
-    if (isLocalId(id)) await this.db.removeSubtree(id);
-    else await this.db.nodes.put({ ...node, dirty: 'trash' });
+    if (isLocalId(id)) {
+      // Never uploaded: keep a copy of everything below it so Undo can put it all back.
+      const nodes: NodeRec[] = [];
+      for (const stack = [id]; stack.length; ) {
+        const cur = stack.pop()!;
+        const rec = await this.db.nodes.get(cur);
+        if (rec) nodes.push(rec);
+        stack.push(...(await this.db.nodes.where('parentId').equals(cur).primaryKeys()));
+      }
+      const bodies = (await this.db.bodies.bulkGet(nodes.map((x) => x.id))).filter((b): b is BodyRec => !!b);
+      await this.db.removeSubtree(id);
+      this.onChange();
+      return async () => {
+        if (await this.db.nodes.get(id)) return true;
+        await this.db.transaction('rw', this.db.nodes, this.db.bodies, async () => {
+          await this.db.nodes.bulkPut(nodes);
+          await this.db.bodies.bulkPut(bodies);
+        });
+        this.onChange();
+        return true;
+      };
+    }
+    await this.db.nodes.put({ ...node, dirty: 'trash' });
     this.onChange();
+    // Undo works while the deletion has not reached Drive; after that it is in the Bin (the caller restores it from there).
+    return async () => {
+      const cur = await this.db.nodes.get(id);
+      if (!cur || cur.dirty !== 'trash') return false;
+      await this.db.nodes.put({ ...cur, dirty: node.dirty });
+      this.onChange();
+      return true;
+    };
   }
 
   // ---- page order within a section -------------------------------------------------------

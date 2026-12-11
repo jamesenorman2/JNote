@@ -1,3 +1,4 @@
+import { friendlyError } from '../model/friendly';
 import { useEffect, useMemo, useState } from 'react';
 import type { Session, Workspace } from '../auth/session';
 import { makeSend } from '../ai/claude';
@@ -31,7 +32,7 @@ export function AiPageView({ ws, session, pageNodeId, onClose }: { ws: Workspace
     try {
       setResult(await runTransform({ send, kind, title: page.title, body: page.body, tags: page.tags, knownTags: page.knownTags }));
     } catch (e) {
-      setError((e as Error).message);
+      setError(friendlyError(e));
     } finally {
       setRunning(undefined);
     }
@@ -48,7 +49,7 @@ export function AiPageView({ ws, session, pageNodeId, onClose }: { ws: Workspace
       if (result.tags) await ws.repo.setPageTags(page.nodeId, result.tags);
       setApplied(true);
     } catch (e) {
-      setError((e as Error).message);
+      setError(friendlyError(e));
     }
   }
 

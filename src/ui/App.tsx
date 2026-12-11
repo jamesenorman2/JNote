@@ -1,3 +1,4 @@
+import { friendlyError } from '../model/friendly';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { config } from '../config';
 import { ensureJNoteRoot } from '../drive/bootstrap';
@@ -65,7 +66,7 @@ function Connected({ clientId }: { clientId: string }) {
       setWs(openWorkspace(session, boot.root.id));
       setState({ busy: false });
     } catch (e) {
-      setState({ busy: false, error: (e as Error).message });
+      setState({ busy: false, error: friendlyError(e) });
     }
   }
 

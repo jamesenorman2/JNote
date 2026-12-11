@@ -1,4 +1,6 @@
+import { friendlyError } from '../model/friendly';
 import { useCallback, useEffect, useState } from 'react';
+import { Skeleton } from './Skeleton';
 import type { Workspace } from '../auth/session';
 import type { Version } from '../store/history';
 import { dialogs } from './dialogs';
@@ -15,7 +17,7 @@ export function HistoryView({ ws, pageId, onClose }: { ws: Workspace; pageId: st
     try {
       setVersions(await ws.history.list(pageId));
     } catch (e) {
-      setError(navigator.onLine ? (e as Error).message : 'History is kept in Drive, so it needs a connection.');
+      setError(navigator.onLine ? friendlyError(e) : 'History is kept in Drive, so it needs a connection.');
     }
   }, [ws, pageId]);
   useEffect(() => void load(), [load]);
@@ -26,7 +28,7 @@ export function HistoryView({ ws, pageId, onClose }: { ws: Workspace; pageId: st
     try {
       setPreview(await ws.history.preview(pageId, v));
     } catch (e) {
-      setError((e as Error).message);
+      setError(friendlyError(e));
     }
   }
 
@@ -37,7 +39,7 @@ export function HistoryView({ ws, pageId, onClose }: { ws: Workspace; pageId: st
       await fn();
       after?.();
     } catch (e) {
-      setError((e as Error).message);
+      setError(friendlyError(e));
     } finally {
       setBusy(false);
     }
@@ -51,7 +53,7 @@ export function HistoryView({ ws, pageId, onClose }: { ws: Workspace; pageId: st
       </header>
       <p className="muted">Versions are kept by Google Drive. Drive removes old ones after about 30 days unless you choose “Keep forever”.</p>
       {error && <p className="error">{error}</p>}
-      {!versions && !error && <p className="muted">Loading…</p>}
+      {!versions && !error && <Skeleton lines={5} />}
       <ul className="plain">
         {versions?.map((v) => (
           <li key={v.id}>

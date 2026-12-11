@@ -192,3 +192,14 @@
 - Folder menu (right-click / ⋯): **Promote** = move up a level (disabled for notebooks), **Demote** = nest inside the folder shown just above it.
   `Repo.moveFolder/promoteFolder/demoteFolder/previousSibling`; `SyncEngine.pushFolders` moves dirty folders in Drive (`getFile` → `move` → `rename`); children travel with the folder.
 - Inline name boxes only select-all on mouse devices; on touch the cursor starts at the end (a fully selected box swallowed taps, so the cursor couldn't be placed).
+
+## Robustness pass (James: "make it feel less flimsy")
+- One sync badge (`SyncBadge` in `src/ui/SyncPanel.tsx`, wording from `syncSummary`: Saved / Saving N… / Offline · N waiting / Sign in to sync / Needs attention). Clicking it opens
+  `SyncPanel` (last synced, waiting list, conflict copies, last problem with technical details, recent activity, Sync now). Engine keeps `status.lastError` and `status.log` (30 entries, `record()`).
+- `friendlyError` (`src/model/friendly.ts`) turns errors into one plain sentence that says whether anything was lost; use it for every message shown to the user (never `err.message`).
+- Delete and move show a toast with **Undo** instead of a confirm (only deleting a whole notebook still asks). `Repo.deleteNode` returns an `Undo`; if the deletion already reached Drive,
+  Workspace restores the item from the Bin by its Drive id. `movePageTo` in Workspace undoes by moving back.
+- `ErrorBoundary` around `App` (crash screen with Reload); `unhandledrejection` shows a toast (network failures excluded). `Skeleton` placeholders for loading pages/lists/startup.
+- PWA updates use `registerType: 'prompt'`: a "new version is ready · Reload" toast, checked hourly; the app never reloads itself mid-typing.
+- Global `button.primary` style (accent fill); panels/menus/dialogs animate in (`rise`/`drop`). `public/privacy.html` (also `/privacy`, excluded from the SW fallback) for Google's Branding page.
+- Real-device checks before releases: `docs/RELEASE-CHECKLIST.md`.

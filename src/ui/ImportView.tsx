@@ -1,3 +1,4 @@
+import { friendlyError } from '../model/friendly';
 import { useRef, useState } from 'react';
 import type { Session, Workspace } from '../auth/session';
 import { originalLines, pickSpotCheck, verifyImport, verifyMarkdown, type PageCheck, type VerifyReport } from '../import/onenote/verify';
@@ -43,7 +44,7 @@ export function ImportView({ ws, session, onClose, onOpen }: { ws: Workspace; se
     } catch (e) {
       setSrc(undefined);
       setPreview(undefined);
-      setError((e as Error).message);
+      setError(friendlyError(e));
     }
   }
 
@@ -64,7 +65,7 @@ export function ImportView({ ws, session, onClose, onOpen }: { ws: Workspace; se
       // Keep a copy of the report in Drive too (best effort; the download below always works).
       void saveReportToDrive(r);
     } catch (e) {
-      setError((e as Error).message);
+      setError(friendlyError(e));
       setProgress(undefined);
     }
   }
@@ -84,7 +85,7 @@ export function ImportView({ ws, session, onClose, onOpen }: { ws: Workspace; se
       setMarks({});
       setSel(undefined);
     } catch (e) {
-      setError((e as Error).message);
+      setError(friendlyError(e));
     } finally {
       setChecking(undefined);
     }

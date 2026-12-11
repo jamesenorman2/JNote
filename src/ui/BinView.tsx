@@ -1,4 +1,6 @@
+import { friendlyError } from '../model/friendly';
 import { useCallback, useEffect, useState } from 'react';
+import { Skeleton } from './Skeleton';
 import type { Workspace } from '../auth/session';
 import type { BinItem } from '../model/bin';
 import { dialogs } from './dialogs';
@@ -14,7 +16,7 @@ export function BinView({ ws, onClose }: { ws: Workspace; onClose: () => void })
       setItems(await ws.bin.list());
     } catch (e) {
       setItems(undefined);
-      setError(navigator.onLine ? (e as Error).message : 'The Bin is read from Drive, so it needs a connection.');
+      setError(navigator.onLine ? friendlyError(e) : 'The Bin is read from Drive, so it needs a connection.');
     }
   }, [ws]);
   useEffect(() => void load(), [load]);
@@ -28,7 +30,7 @@ export function BinView({ ws, onClose }: { ws: Workspace; onClose: () => void })
       else await ws.bin.purge(item);
       await load();
     } catch (e) {
-      setError((e as Error).message);
+      setError(friendlyError(e));
     } finally {
       setBusy(undefined);
     }
@@ -42,7 +44,7 @@ export function BinView({ ws, onClose }: { ws: Workspace; onClose: () => void })
       </header>
       <p className="muted">Deleted pages and sections are kept here until you remove them. Items never synced from this device are not kept.</p>
       {error && <p className="error">{error}</p>}
-      {!items && !error && <p className="muted">Loading…</p>}
+      {!items && !error && <Skeleton lines={5} />}
       {items?.length === 0 && <p className="muted">The Bin is empty.</p>}
       <ul className="plain">
         {items?.map((i) => (

@@ -1,3 +1,4 @@
+import { friendlyError } from '../model/friendly';
 import { useCallback, useEffect, useState } from 'react';
 import type { Workspace } from '../auth/session';
 import type { PrintablePage } from '../export/print';
@@ -17,7 +18,7 @@ export function ShareView({ ws, title, what, collect, onClose }: {
     try {
       setItems(await ws.share.list());
     } catch (e) {
-      setError(navigator.onLine ? (e as Error).message : 'Sharing uses Drive, so it needs a connection.');
+      setError(navigator.onLine ? friendlyError(e) : 'Sharing uses Drive, so it needs a connection.');
     }
   }, [ws]);
   useEffect(() => void load(), [load]);
@@ -30,7 +31,7 @@ export function ShareView({ ws, title, what, collect, onClose }: {
       setMade({ ...r, missing });
       await load();
     } catch (e) {
-      setError(navigator.onLine ? (e as Error).message : 'Sharing uses Drive, so it needs a connection.');
+      setError(navigator.onLine ? friendlyError(e) : 'Sharing uses Drive, so it needs a connection.');
     } finally {
       setBusy(false);
     }
@@ -44,7 +45,7 @@ export function ShareView({ ws, title, what, collect, onClose }: {
       if (made?.item.id === item.id) setMade(undefined);
       await load();
     } catch (e) {
-      setError((e as Error).message);
+      setError(friendlyError(e));
     }
   }
 
