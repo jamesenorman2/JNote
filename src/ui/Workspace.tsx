@@ -17,6 +17,7 @@ import { FolderOverview } from './FolderOverview';
 import { Crumbs } from './Crumbs';
 import { PageList } from './PageList';
 import { SettingsPanel } from './SettingsPanel';
+import { UndoRedo } from './UndoRedo';
 import { useSettings } from './settings';
 import { hasOpenTodo, isSameDay, neighbour } from '../model/overview';
 import { BOOKMARK_COLORS } from '../model/colors';
@@ -827,6 +828,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
                 ? <Crumbs ix={ix} folder={r.folder} page={r.page} onOpenFolder={openFolderTab} onOpenPage={openPageTab} />
                 : crumbs && <span className="crumbs" title={crumbs}>{crumbs}</span>}
               <span className="grow" />
+              {r.page && <UndoRedo />}
               {r.page && prefs.pageStepping && (prevPage || nextPage) && (
                 <span className="stepper">
                   <button className="ghost" disabled={!prevPage} title={prevPage ? `Previous: ${prevPage.meta?.title ?? prevPage.name} (Alt+↑)` : 'First page in this folder'} onClick={() => stepRef.current(-1)}>‹ Prev</button>

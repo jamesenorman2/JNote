@@ -678,3 +678,5 @@ button.primary.primary:hover:not(:disabled) { background: var(--accent-strong, v
 .quick .page-row.more { font-size: .8rem; color: var(--muted); padding-left: .5rem; }
 .pagebar button { white-space: nowrap; }
 @media (max-width: 760px) { .crumbs.path, .stepper { display: none; } }
+.undo-redo { display: inline-flex; gap: .1rem; margin-right: .4rem; padding-right: .4rem; border-right: 1px solid var(--line); }
+.undo-redo button:disabled { opacity: .35; }

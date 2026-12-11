@@ -83,6 +83,7 @@
 - The app is always dark: true OLED black canvas (`--bg #000`) with layered charcoal surfaces. All colours are CSS tokens at the top of `src/ui/styles.css`
   (`--bg` < `--panel` sidebar/header < `--card` menus/dialogs < `--raised` < `--hover`, hairline `--line`, `--fg`, `--muted`, one `--accent`, semantic `--danger/--ok/--warn`). Components use tokens only; never hard-code colours.
 - Primary actions are accent-filled, secondary are raised-surface buttons, `ghost` is borderless with a hover tint. Printing stays black on white (`@media print`).
+- Undo / Redo: labelled buttons in the page bar (`UndoRedo.tsx`) act on the editor the formatting toolbar shows (`activeEditor.ts`, set by `Toolbar`); the old ↶ ↷ toolbar icons are gone.
 - PWA `theme_color` / `background_color` (vite.config.ts) and `<meta name="theme-color">` match the panel/background colours.
 
 ## Sign-in persistence

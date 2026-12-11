@@ -1,4 +1,5 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
+import { activeEditor } from './activeEditor';
 import { useEditorState, type Editor } from '@tiptap/react';
 import { dialogs } from './dialogs';
 
@@ -46,21 +47,18 @@ const TABLE_BUTTONS: Btn[] = [
 export function Toolbar({ editor, onFiles }: { editor: Editor; onFiles: (files: File[]) => void }) {
   const imageInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  // Undo / Redo live in the page bar and act on whichever editor this toolbar is showing.
+  useEffect(() => { activeEditor.set(editor); return () => activeEditor.release(editor); }, [editor]);
   // Re-render when the cursor moves so active buttons highlight correctly.
   const state = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
       active: BUTTONS.map((b) => !!b.active?.(e)),
       inTable: e.isActive('table'),
-      canUndo: e.can().undo(),
-      canRedo: e.can().redo(),
     }),
   });
   return (
     <div className="toolbar" role="toolbar" aria-label="Formatting">
-      <button title="Undo" disabled={!state.canUndo} onMouseDown={(ev) => ev.preventDefault()} onClick={() => editor.chain().focus().undo().run()}>↶</button>
-      <button title="Redo" disabled={!state.canRedo} onMouseDown={(ev) => ev.preventDefault()} onClick={() => editor.chain().focus().redo().run()}>↷</button>
-      <span className="sep" />
       {BUTTONS.map((b, i) => (
         <button key={b.title} title={b.title} className={state.active[i] ? 'on' : ''} onMouseDown={(ev) => ev.preventDefault()} onClick={() => b.run(editor)}>
           {b.label}
