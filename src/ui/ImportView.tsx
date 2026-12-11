@@ -1,4 +1,5 @@
 import { friendlyError } from '../model/friendly';
+import { APP_NAME } from '../brand';
 import { useRef, useState } from 'react';
 import type { Session, Workspace } from '../auth/session';
 import { originalLines, pickSpotCheck, verifyImport, verifyMarkdown, type PageCheck, type VerifyReport } from '../import/onenote/verify';
@@ -159,7 +160,7 @@ export function ImportView({ ws, session, onClose, onOpen }: { ws: Workspace; se
       {src && !running && (
         <section>
           <h3>Check the migration</h3>
-          <p className="muted">Compares the export with what is now in JNote and Drive: page counts, missing text, pictures and files, order, and whether everything has reached Drive.</p>
+          <p className="muted">Compares the export with what is now in {APP_NAME} and Drive: page counts, missing text, pictures and files, order, and whether everything has reached Drive.</p>
           <button onClick={() => void runCheck()} disabled={!!checking || picked.size === 0}>{checking ? `Checking… ${checking.done}/${checking.total}` : 'Check now'}</button>
         </section>
       )}
@@ -187,9 +188,9 @@ export function ImportView({ ws, session, onClose, onOpen }: { ws: Workspace; se
             <div>
               <div className="sidebyside">
                 <div><h4>OneNote text</h4><pre className="report">{side?.original ?? 'Loading…'}</pre></div>
-                <div><h4>In JNote (Markdown)</h4><pre className="report">{side?.converted ?? 'Loading…'}</pre></div>
+                <div><h4>In {APP_NAME} (Markdown)</h4><pre className="report">{side?.converted ?? 'Loading…'}</pre></div>
               </div>
-              {sel.nodeId && onOpen && <button className="ghost" onClick={() => onOpen(sel.nodeId!)}>Open page in JNote</button>}{' '}
+              {sel.nodeId && onOpen && <button className="ghost" onClick={() => onOpen(sel.nodeId!)}>Open page in {APP_NAME}</button>}{' '}
               <button onClick={() => setMarks({ ...marks, [sel.onenoteId]: 'ok' })}>Looks right</button>{' '}
               <button className="ghost" onClick={() => setMarks({ ...marks, [sel.onenoteId]: 'problem' })}>Problem</button>
             </div>

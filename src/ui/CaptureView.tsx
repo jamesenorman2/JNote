@@ -1,4 +1,6 @@
 import { friendlyError } from '../model/friendly';
+import { AppMark } from './AppMark';
+import { APP_NAME } from '../brand';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Workspace } from '../auth/session';
 import { clipToPage, type CaptureParams } from '../capture/clip';
@@ -41,7 +43,7 @@ export function CaptureView({ ws, capture, onDone }: { ws: Workspace; capture: C
 
   return (
     <main className="card" role="status">
-      <h1>JNote</h1>
+      <h1 className="brand-title"><AppMark />{APP_NAME}</h1>
       {error && <p className="error">Couldn't save: {error}</p>}
       {!error && !ready && <p className="muted">Waiting for your notes to finish loading…</p>}
       {!error && ready && !saved && <p className="muted">Saving…</p>}
@@ -53,7 +55,7 @@ export function CaptureView({ ws, capture, onDone }: { ws: Workspace; capture: C
           </p>
         </>
       )}
-      <button onClick={onDone}>Open JNote</button>
+      <button onClick={onDone}>Open {APP_NAME}</button>
     </main>
   );
 }

@@ -1,4 +1,5 @@
 import { pagesToHtml, type PrintablePage } from './print';
+import { APP_NAME } from '../brand';
 import { parseAttachmentPath } from '../model/attachments';
 
 const MAX_IMAGE = 3_000_000;
@@ -54,6 +55,6 @@ export async function buildShareHtml(
   const stamp = now.toISOString().slice(0, 10);
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title>` +
     `<style>body{font-family:Arial,sans-serif;color:#000;background:#fff;line-height:1.5}table{border-collapse:collapse}td,th{border:1px solid #000;padding:4px 8px}img{max-width:100%}.print-tags{color:#444}.snapshot{color:#444;font-size:10pt}</style></head><body>` +
-    `<p class="snapshot">Read-only snapshot from JNote, ${stamp}. It does not update when the notes change.</p>${root.innerHTML}</body></html>`;
+    `<p class="snapshot">Read-only snapshot (${stamp}) from ${APP_NAME} It does not update when the notes change.</p>${root.innerHTML}</body></html>`;
   return { html, skipped };
 }

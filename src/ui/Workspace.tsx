@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { AppMark } from './AppMark';
+import { APP_NAME } from '../brand';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { Session, Workspace } from '../auth/session';
 import { pagesBelow, resolveNav, type Nav } from '../model/nav';
@@ -482,7 +484,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     <div className="shell workspace">
       <header>
         <button className="ghost side-toggle" aria-pressed={sideOpen} title="Show or hide the library (Ctrl+\\)" onClick={() => setSideOpen((o) => !o)}>{sideOpen ? 'Hide library' : 'Show library'}</button>
-        <span className="brand">JNote</span>
+        <span className="brand"><AppMark />{APP_NAME}</span>
         <Version inline />
         <span className="grow" />
         <SearchBox
@@ -600,12 +602,12 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
 
       {!draft && (r.top.length === 0 || r.top.every((n) => n.name === 'Inbox' && (ix.kids.get(n.id) ?? []).length === 0)) ? (
         <main className="empty">
-          <h2>Welcome to JNote</h2>
+          <h2>Welcome to {APP_NAME}</h2>
           {status.state === 'syncing' || status.loading ? (
             <p className="muted">Reading your Drive folder…</p>
           ) : (
             <>
-              <p>JNote has three things:</p>
+              <p>{APP_NAME} has three things:</p>
               <ol className="steps">
                 <li><strong>Notebooks</strong> are the top level, one for each area of your work, such as Projects, Proposals or a Handbook</li>
                 <li><strong>Folders</strong> sit inside a notebook (or inside another folder), as deep as you like, to keep things tidy</li>

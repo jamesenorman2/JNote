@@ -14,7 +14,7 @@ import './ui/styles.css';
 const updateSW = registerSW({
   immediate: true,
   onNeedRefresh() {
-    toasts.show('A new version of JNote is ready.', { action: { label: 'Reload', run: () => void updateSW(true) }, ms: 0 });
+    toasts.show('A new version is ready.', { action: { label: 'Reload', run: () => void updateSW(true) }, ms: 0 });
   },
   onRegisteredSW(_url, reg) {
     // Installed apps can stay open for days: look for a new version every hour.

@@ -1,12 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "JNote",
+  "productName": "Noted",
   "version": "0.1.0",
   "identifier": "app.jnote.desktop",
   "build": { "frontendDist": "../dist" },
   "app": {
     "windows": [
-      { "title": "JNote", "url": "https://jnote-omega.vercel.app", "width": 1200, "height": 800, "minWidth": 480, "minHeight": 480 }
+      { "title": "Noted.", "url": "https://jnote-omega.vercel.app", "width": 1200, "height": 800, "minWidth": 480, "minHeight": 480 }
     ],
     "security": { "csp": null }
   },

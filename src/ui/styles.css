@@ -562,3 +562,8 @@ button.link:hover { text-decoration-color: currentColor; }
 /* One look for every main action button (doubled class so it wins over screen-specific button rules). */
 button.primary.primary { background: var(--accent); color: var(--accent-ink); border: 1px solid transparent; font-weight: 600; border-radius: 8px; padding: .42rem 1rem; }
 button.primary.primary:hover:not(:disabled) { background: var(--accent-strong, var(--accent)); border-color: transparent; filter: brightness(1.08); }
+
+/* App name with its symbol (same drawing as the icon) */
+.brand { display: inline-flex; align-items: center; gap: .4rem; }
+.brand .app-mark, .brand-title .app-mark { flex: none; }
+.brand-title { display: flex; align-items: center; gap: .5rem; }

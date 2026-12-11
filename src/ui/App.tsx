@@ -1,4 +1,6 @@
 import { friendlyError } from '../model/friendly';
+import { AppMark } from './AppMark';
+import { APP_NAME } from '../brand';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { config } from '../config';
 import { ensureJNoteRoot } from '../drive/bootstrap';
@@ -12,15 +14,15 @@ const SIGNIN_PROBLEMS: Record<string, string> = {
   cancelled: 'Sign-in was cancelled.',
   expired: 'That sign-in took too long or was opened twice. Please try again.',
   failed: 'Google did not accept the sign-in. Please try again.',
-  'no-refresh': 'Google did not give JNote lasting access. Remove JNote under myaccount.google.com → Security → Third-party access, then sign in again.',
-  'wrong-account': 'That Google account is not allowed to use this JNote.',
+  'no-refresh': `Google did not give ${APP_NAME} lasting access. Remove ${APP_NAME} under myaccount.google.com → Security → Third-party access, then sign in again.`,
+  'wrong-account': 'That Google account is not allowed to use this app.',
 };
 
 export function App() {
   if (!config.googleClientId) {
     return (
       <main className="card">
-        <h1>JNote</h1>
+        <h1 className="brand-title"><AppMark />{APP_NAME}</h1>
         <p>
           Google sign-in isn't configured yet. Set <code>VITE_GOOGLE_CLIENT_ID</code> (see <code>docs/SETUP-GOOGLE.md</code>).
         </p>
@@ -84,7 +86,7 @@ function Connected({ clientId }: { clientId: string }) {
   if (!ws) {
     return (
       <main className="card">
-        <h1>JNote</h1>
+        <h1 className="brand-title"><AppMark />{APP_NAME}</h1>
         <p className="muted">
           Your notebooks, stored in Google Drive under{' '}
           <strong>

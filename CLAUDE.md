@@ -159,7 +159,9 @@
 - `toasts` (`src/ui/toasts.ts`, `ToastHost`) are non-blocking messages; `useAction` ignores double clicks on async buttons. Not yet applied everywhere.
 
 ## Icons and merging
-- App icon (`public/icon.svg`, PNGs `icon-192/512`, `apple-touch-icon`, `favicon-32`): black square with a white notepad, black and white only. In-app icons are white/grey (accent blue is for focus/selection only).
+- App icon: made by `npm run icons` (`tools/make-icons.mjs`, sharp) into `public/icons/app-v2-*` and `src-tauri/icons/*` (incl. `icon.ico`). Style matches James's other apps
+  (Do It / Task-Bubbles, People): plain pure-black square, ONE thick (stroke 30 on 512) rounded pure-white line glyph: a page with a folded corner. Bump `V` for a new icon so phones refresh.
+  `AppMark` (`src/ui/AppMark.tsx`) draws the same glyph next to the name. In-app icons are white/grey (accent blue is for focus/selection only).
 - Simultaneous edits: `src/sync/merge.ts` `merge3(base, ours, theirs)` (line-based; null when the same lines clash). The engine keeps `BodyRec.base` (Drive's last text) and `tryMerge` combines
   changes to different parts; only clashing lines produce a "(conflict)" copy.
 - Merges also combine page details (front matter) three-way via `mergeMeta` against `BodyRec.baseMeta`: a rename/pin/move/tag change made only on the
@@ -203,3 +205,10 @@
 - PWA updates use `registerType: 'prompt'`: a "new version is ready · Reload" toast, checked hourly; the app never reloads itself mid-typing.
 - Global `button.primary` style (accent fill); panels/menus/dialogs animate in (`rise`/`drop`). `public/privacy.html` (also `/privacy`, excluded from the SW fallback) for Google's Branding page.
 - Real-device checks before releases: `docs/RELEASE-CHECKLIST.md`.
+
+## Name: "Noted." (was JNote)
+- Display name is **Noted.** (capital N, full stop part of the name). One constant: `APP_NAME` in `src/brand.ts`; also `vite.config.ts` manifest, `index.html` <title>, `public/privacy.html`,
+  `src-tauri/tauri.conf.json` (window title "Noted.", productName "Noted" without the stop for installer file names; identifier unchanged).
+- Deliberately NOT renamed (would break existing data): the repo/package name, the Drive folder `0 - Ai Brain/JNote`, `README-for-AI.md`, localStorage/IndexedDB keys (`jnote.*`, `jnote-<root>`),
+  the `.jnote` folder, cookie `jn_rt`, env vars `VITE_JNOTE_*`/`JNOTE_SESSION_SECRET`, the Gmail label `JNote`, and the Vercel address.
+- Write UI sentences so the full stop reads naturally (avoid "Noted.'s" mid-sentence where possible).

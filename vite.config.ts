@@ -16,10 +16,10 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'prompt', // a new version waits for "Reload" (main.tsx) instead of reloading under the person mid-sentence
-      includeAssets: ['icon.svg', 'favicon-32.png', 'apple-touch-icon.png'],
+      includeAssets: ['icons/app-v2.svg', 'icons/app-v2-32.png', 'icons/app-v2-apple-180.png'],
       manifest: {
-        name: 'JNote',
-        short_name: 'JNote',
+        name: 'Noted.',
+        short_name: 'Noted.',
         description: 'Personal notebook stored in Google Drive',
         theme_color: '#0a0a0c',
         background_color: '#000000',
@@ -28,10 +28,11 @@ export default defineConfig({
         // Android: JNote appears in the Share sheet and receives the shared link/text.
         share_target: { action: '/capture', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } },
         icons: [
-          { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-          { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml' },
+          // Made by `npm run icons` (tools/make-icons.mjs): pure black, one white line glyph, like James's other apps.
+          { src: 'icons/app-v2-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icons/app-v2-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: 'icons/app-v2-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'icons/app-v2.svg', sizes: 'any', type: 'image/svg+xml' },
         ],
       },
       workbox: {

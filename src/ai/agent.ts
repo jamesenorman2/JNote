@@ -1,4 +1,5 @@
 import type Anthropic from '@anthropic-ai/sdk';
+import { APP_NAME } from '../brand';
 import { textOf, type SendFn } from './claude';
 import type { NotesAccess, PageRef } from './notes';
 
@@ -67,7 +68,7 @@ export const TOOLS: Anthropic.Tool[] = [
 
 export function systemPrompt(today = new Date()): string {
   const d = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  return `You are the assistant inside JNote, a personal notebook app. You answer questions about the user's own notes and help organise them. Today is ${d}.
+  return `You are the assistant inside ${APP_NAME}, a personal notebook app. You answer questions about the user's own notes and help organise them. Today is ${d}.
 
 How to work:
 - Find evidence with search_notes and read_page before answering. Search more than once with different words if needed. Do not answer from memory about what the notes say.
