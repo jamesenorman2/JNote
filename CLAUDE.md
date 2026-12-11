@@ -224,7 +224,7 @@
 
 ## Settings (per device) and navigation options
 - `src/ui/settings.ts` (`settings.get/set/subscribe`, `useSettings`; localStorage `jnote.settings`, unknown/damaged values fall back to `DEFAULT_SETTINGS`). Panel: More → Settings… (`SettingsPanel.tsx`, switches).
-  James asked for these as options: **Folder overview cards** (on), **Folder tabs** (on), **Clickable path** (on), **Previous/next page** (on), **Three columns** (off), **Smart lists** (on).
+  James asked for these as options: **Folder overview cards** (on), **Folder tabs** (on), **Clickable path** (on), **Previous/next page** (on), **Three columns** (on, James asked), **Smart lists** (on).
 - Overview: `FolderOverview.tsx` when a folder is open and no page; cards = sub-folders, then pages (title, `snippetOf`, first picture via `firstImage` + `ws.attachments.get`, max 30 pictures, `shortDate`, colour). Helpers in `src/model/overview.ts`.
 - Path: `Crumbs.tsx` "Notebooks › A › B", each part drops down its folders and pages (40 max). Hidden on phones.
 - Prev/next: pages of the open page's folder in library order; pagebar buttons (desktop), Alt+↑/↓, phone swipe on `main.editor` (≥90px across, <45px down, <600ms, not on canvas/pictures/inputs or with a text selection).

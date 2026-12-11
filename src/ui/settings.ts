@@ -24,7 +24,7 @@ export const DEFAULT_SETTINGS: Settings = {
   folderTabs: true,
   pathMenus: true,
   pageStepping: true,
-  threeColumns: false,
+  threeColumns: true,
   smartLists: true,
 };
 
@@ -48,7 +48,10 @@ export const settings = {
   get: (): Settings => current,
   set(patch: Partial<Settings>): void {
     current = { ...current, ...patch };
-    localStorage.setItem(KEY, JSON.stringify(current));
+    // Keep only what differs from the defaults, so a later change of default reaches devices that never touched that switch.
+    const changed: Partial<Settings> = {};
+    for (const k of Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[]) if (current[k] !== DEFAULT_SETTINGS[k]) changed[k] = current[k];
+    localStorage.setItem(KEY, JSON.stringify(changed));
     listeners.forEach((l) => l());
   },
   subscribe(l: () => void): () => void {

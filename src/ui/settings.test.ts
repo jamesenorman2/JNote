@@ -12,12 +12,12 @@ describe('settings (per device)', () => {
   it('saves changes, tells listeners, and reads them back', () => {
     let told = 0;
     const off = settings.subscribe(() => told++);
-    settings.set({ threeColumns: true });
+    settings.set({ threeColumns: false });
     off();
     expect(told).toBe(1);
-    expect(JSON.parse(localStorage.getItem('jnote.settings')!).threeColumns).toBe(true);
+    expect(JSON.parse(localStorage.getItem('jnote.settings')!)).toEqual({ threeColumns: false }); // only what differs from the defaults
     settings.reload();
-    expect(settings.get().threeColumns).toBe(true);
+    expect(settings.get().threeColumns).toBe(false);
   });
 
   it('ignores damaged or unknown saved values', () => {
