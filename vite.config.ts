@@ -16,7 +16,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'prompt', // a new version waits for "Reload" (main.tsx) instead of reloading under the person mid-sentence
-      includeAssets: ['icons/app-v2.svg', 'icons/app-v2-32.png', 'icons/app-v2-apple-180.png'],
+      includeAssets: ['icons/app-v3.svg', 'icons/app-v3-32.png', 'icons/app-v3-apple-180.png'],
       manifest: {
         name: 'Noted.',
         short_name: 'Noted.',
@@ -29,10 +29,10 @@ export default defineConfig({
         share_target: { action: '/capture', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } },
         icons: [
           // Made by `npm run icons` (tools/make-icons.mjs): pure black, one white line glyph, like James's other apps.
-          { src: 'icons/app-v2-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-          { src: 'icons/app-v2-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-          { src: 'icons/app-v2-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-          { src: 'icons/app-v2.svg', sizes: 'any', type: 'image/svg+xml' },
+          { src: 'icons/app-v3-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icons/app-v3-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: 'icons/app-v3-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'icons/app-v3.svg', sizes: 'any', type: 'image/svg+xml' },
         ],
       },
       workbox: {

@@ -159,8 +159,8 @@
 - `toasts` (`src/ui/toasts.ts`, `ToastHost`) are non-blocking messages; `useAction` ignores double clicks on async buttons. Not yet applied everywhere.
 
 ## Icons and merging
-- App icon: made by `npm run icons` (`tools/make-icons.mjs`, sharp) into `public/icons/app-v2-*` and `src-tauri/icons/*` (incl. `icon.ico`). Style matches James's other apps
-  (Do It / Task-Bubbles, People): plain pure-black square, ONE thick (stroke 30 on 512) rounded pure-white line glyph: a page with a folded corner. Bump `V` for a new icon so phones refresh.
+- App icon: made by `npm run icons` (`tools/make-icons.mjs`, sharp) into `public/icons/app-v3-*` and `src-tauri/icons/*` (incl. `icon.ico`). Style matches James's other apps
+  (Do It / Task-Bubbles, People): plain pure-black square, ONE thick (stroke 30 on 512) rounded pure-white line glyph: a pencil over a line. Bump `V` for a new icon so phones refresh.
   `AppMark` (`src/ui/AppMark.tsx`) draws the same glyph next to the name. In-app icons are white/grey (accent blue is for focus/selection only).
 - Simultaneous edits: `src/sync/merge.ts` `merge3(base, ours, theirs)` (line-based; null when the same lines clash). The engine keeps `BodyRec.base` (Drive's last text) and `tryMerge` combines
   changes to different parts; only clashing lines produce a "(conflict)" copy.
