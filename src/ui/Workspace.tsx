@@ -12,6 +12,8 @@ import { friendlyError } from '../model/friendly';
 import { SyncBadge, SyncPanel } from './SyncPanel';
 import { toasts } from './toasts';
 import { Skeleton } from './Skeleton';
+import { FolderTabs } from './FolderTabs';
+import { BOOKMARK_COLORS } from '../model/colors';
 import { Outline } from './Outline';
 import type { SyncStatus } from '../sync/engine';
 import { PageEditor } from './PageEditor';
@@ -245,7 +247,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   /** The pages beside the selected one (its own folder), for ordering. */
   const pageRows = useMemo(() => pagesOf(ix, r.page && ix.byId.get(r.page.parentId)), [ix, r.page]);
   const selectedPageRow = pageRows.find((p) => p.node.id === r.page?.id);
-  const crumbs = r.page ? pathTo(ix, r.page.id).slice(0, -1).map((n) => n.name).join(' › ') : '';
+  const crumbs = r.page ? pathTo(ix, r.page.id).slice(0, -1).map((n) => n.name).join(' › ') : r.folder ? pathTo(ix, r.folder.id).map((n) => n.name).join(' › ') : '';
 
   const pinned = useMemo(
     () => [...ix.byId.values()].filter((n) => n.kind === 'page' && n.meta?.pinned === true).sort((a, b) => (a.meta?.title ?? a.name).localeCompare(b.meta?.title ?? b.name)),
@@ -445,6 +447,37 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     afterSelect.current = { id: node.id, fn };
     setNav({ open: [...r.open], page: node.id });
   };
+  /** Bookmark colours for a folder or page (tabs and sidebar dots). */
+  const colourItems = (node: NodeRec): MenuItem[] => {
+    const current = node.kind === 'folder' ? node.sidecar?.color : node.meta?.color;
+    const set = (c: string | undefined) => void (node.kind === 'folder' ? ws.repo.setFolderColor(node.id, c) : ws.repo.setPageColor(node.id, c));
+    return [
+      ...BOOKMARK_COLORS.map((c) => ({ label: c.label, swatch: `var(--bm-${c.id})`, checked: current === c.id, onClick: () => set(c.id) })),
+      { label: 'No colour', swatch: 'transparent', checked: !current, onClick: () => set(undefined) },
+    ];
+  };
+  const lastPointer = useRef({ x: 200, y: 200 });
+  useEffect(() => {
+    const at = (e: PointerEvent) => { lastPointer.current = { x: e.clientX, y: e.clientY }; };
+    window.addEventListener('pointerdown', at, true);
+    return () => window.removeEventListener('pointerdown', at, true);
+  }, []);
+  const [colourMenu, setColourMenu] = useState<{ x: number; y: number; node: NodeRec }>();
+  const chooseColour = (node: NodeRec) => setColourMenu({ ...lastPointer.current, node });
+  const tabMenu = (node: NodeRec): MenuItem[] => [
+    { label: node.kind === 'folder' ? `Open “${node.name}”` : 'Open page', onClick: () => (node.kind === 'folder' ? openFolderTab(node) : openPageTab(node)) },
+    'sep',
+    ...colourItems(node),
+  ];
+  function openFolderTab(f: NodeRec) {
+    const path = pathTo(ix, f.id);
+    setNav((n) => ({ open: [...new Set([...n.open, ...path.map((x) => x.id)])], folder: f.id, page: undefined }));
+  }
+  function openPageTab(p: NodeRec) {
+    setNav((n) => ({ open: n.open, folder: r.folder?.id, page: p.id }));
+    setMobilePane('editor');
+  }
+
   const menuFor = (node: NodeRec): MenuItem[] => {
     if (node.kind === 'folder') {
       const nb = node.parentId === ws.rootId;
@@ -452,8 +485,14 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
         { label: nb ? 'New page in this notebook' : 'New page here', onClick: () => void addPage(node) },
         { label: nb ? 'New folder in this notebook' : 'New folder here', onClick: () => addFolder(node) },
         { label: nb ? 'Rename notebook' : 'Rename folder', onClick: () => rename(node.id) },
+        { label: 'Colour…', onClick: () => chooseColour(node) },
         'sep',
-        { label: 'Promote (move up a level)', disabled: nb, onClick: () => void ws.repo.promoteFolder(node.id).then((ok) => ok && toasts.ok('Moved up a level')) },
+        ...(nb
+          ? [
+              { label: 'Move notebook up', onClick: () => void ws.repo.moveNotebook(node.id, -1).then((ok) => !ok && toasts.ok('Already at the top')) },
+              { label: 'Move notebook down', onClick: () => void ws.repo.moveNotebook(node.id, 1).then((ok) => !ok && toasts.ok('Already at the bottom')) },
+            ]
+          : [{ label: 'Promote (move up a level)', onClick: () => void ws.repo.promoteFolder(node.id).then((ok) => ok && toasts.ok('Moved up a level')) }]),
         { label: 'Demote (put inside the folder above)', onClick: () => void ws.repo.demoteFolder(node.id).then((ok) => { if (ok) toasts.ok('Moved inside the folder above'); else toasts.ok('Nothing above to move into') }) },
         'sep',
         { label: nb ? 'Delete notebook…' : 'Delete folder', danger: true, onClick: () => void remove(node.id, nb ? 'notebook' : 'folder', node.name) },
@@ -464,6 +503,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
       { label: node.meta?.pinned ? 'Unpin' : 'Pin to top', onClick: () => void ws.repo.setPagePinned(node.id, !node.meta?.pinned) },
       { label: 'Rename page', onClick: () => onPage(node, () => setTimeout(() => { const t = document.querySelector<HTMLInputElement>('.title'); t?.focus(); t?.select(); }, 60)) },
       { label: 'Move to…', onClick: () => onPage(node, () => setMoving(true)) },
+      { label: 'Colour…', onClick: () => chooseColour(node) },
       'sep',
       { label: 'Delete page', danger: true, onClick: () => void remove(node.id, 'page', title) },
     ];
@@ -666,6 +706,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
                 print: (folder) => void print(folder),
                 share: (folder) => setSharing({ folder }),
                 moveInto: (pageId, folder) => void movePageTo(pageId, folder.id).catch((err: Error) => toasts.error(friendlyError(err))),
+                placeNotebook: (id, target, pos) => void ws.repo.placeNotebook(id, target.id, pos).catch((err: Error) => toasts.error(friendlyError(err))),
                 place: (pageId, target, pos) =>
                   void (async () => {
                     const moved = ix.byId.get(pageId);
@@ -706,17 +747,37 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
                 </>
               )}
             </div>
+            {r.folder && (
+              <FolderTabs
+                ix={ix}
+                folder={r.folder}
+                pageId={r.page?.id}
+                isNotebook={r.folder.parentId === ws.rootId}
+                onOpenPage={openPageTab}
+                onOpenFolder={openFolderTab}
+                menuFor={tabMenu}
+              />
+            )}
+            {colourMenu && <ContextMenu x={colourMenu.x} y={colourMenu.y} items={colourItems(colourMenu.node)} onClose={() => setColourMenu(undefined)} />}
             {r.page ? (
               <PageEditor key={r.page.meta?.id ?? r.page.id} ws={ws} pageId={r.page.id} />
             ) : (
               <div className="editor-empty">
                 {r.folder ? (
                   <>
-                    <p>{r.pages.length ? `Choose a page in the library, or add a new one to “${r.folder.name}”.` : `“${r.folder.name}” has no pages yet.`}</p>
-                    <div className="row">
-                      <button onClick={() => void addPage()}>＋ Add page</button>
-                      <button className="ghost" onClick={() => void addFolder(r.folder!)}>＋ Folder inside</button>
-                    </div>
+                    {(() => {
+                      // A folder of folders is for folders: no "Add page" there (James), just point at the tabs.
+                      const onlyFolders = !r.pages.length && (ix.kids.get(r.folder.id) ?? []).some((k) => k.kind === 'folder');
+                      return (
+                        <>
+                          <p>{r.pages.length ? `Choose a page from the tabs above, or add a new one to “${r.folder.name}”.` : onlyFolders ? `“${r.folder.name}” holds folders. Choose one from the tabs above.` : `“${r.folder.name}” has no pages yet.`}</p>
+                          <div className="row">
+                            {!onlyFolders && <button onClick={() => void addPage()}>＋ Add page</button>}
+                            <button className="ghost" onClick={() => void addFolder(r.folder!)}>＋ Folder inside</button>
+                          </div>
+                        </>
+                      );
+                    })()}
                   </>
                 ) : (
                   <p>Choose a page in the library.</p>

@@ -188,7 +188,8 @@
   Opening one closes the other; Esc / clicking outside closes. Neither dims or covers the page. Tags/to-dos/advanced search (`FindView`) is still a full panel via the palette commands.
 
 ## "Add new page" row
-- Every expanded notebook/folder shows "＋ Add new page" as its LAST child row, under its pages (James asked; sub-folders come first, then pages, then this row). `.add-row` in `Outline.tsx`, placed by walking the flat rows with a stack of open folders; it creates the page in that folder.
+- Every expanded notebook/folder shows "＋ Add new page" as its LAST child row, under its pages (James asked; sub-folders come first, then pages, then this row),
+  EXCEPT a folder holding only sub-folders (no pages): no add row there, and its empty-state has no "Add page" button (an empty folder keeps both). `.add-row` in `Outline.tsx`, placed by walking the flat rows with a stack of open folders; it creates the page in that folder.
 
 ## Promote / Demote folders
 - Folder menu (right-click / ⋯): **Promote** = move up a level (disabled for notebooks), **Demote** = nest inside the folder shown just above it.
@@ -212,3 +213,11 @@
 - Deliberately NOT renamed (would break existing data): the repo/package name, the Drive folder `0 - Ai Brain/JNote`, `README-for-AI.md`, localStorage/IndexedDB keys (`jnote.*`, `jnote-<root>`),
   the `.jnote` folder, cookie `jn_rt`, env vars `VITE_JNOTE_*`/`JNOTE_SESSION_SECRET`, the Gmail label `JNote`, and the Vercel address.
 - Write UI sentences so the full stop reads naturally (avoid "Noted.'s" mid-sentence where possible).
+
+## Notebook order, folder tabs, bookmark colours
+- Notebooks: alphabetical until reordered; the position is `order` in each notebook's `_notebook.json` (sidecar, syncs via `pushSidecars`). `tree.notebooks()` sorts by it.
+  `Repo.placeNotebook` (drag a notebook row onto another, `.folder-row.drop-before/after`) and `Repo.moveNotebook` (menu "Move notebook up/down", for touch).
+- `FolderTabs` (`src/ui/FolderTabs.tsx`): under the page bar, the open folder (`r.folder`) as OneNote-style tabs: "‹ parent" (not for notebooks), sub-folders, then pages, in library order.
+  Clicking a page tab keeps the folder; clicking a folder tab opens it. Right-click / long-press a tab = colour menu.
+- Bookmark colours (`src/model/colors.ts`, tokens `--bm-*`): pages `color:` in front matter (`Repo.setPageColor`), folders `color` in their sidecar (`Repo.setFolderColor`); hex values
+  (OneNote) shown as-is. Sidebar shows a dot; menus have "Colour…". `MenuItem` supports `swatch`/`checked`.

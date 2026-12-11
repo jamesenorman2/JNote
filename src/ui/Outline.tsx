@@ -1,3 +1,4 @@
+import { cssColor } from '../model/colors';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { OutlineRow } from '../model/nav';
 import type { NodeRec } from '../store/db';
@@ -10,6 +11,11 @@ const Svg = ({ children }: { children: React.ReactNode }) => (
 );
 /** A notebook (top level), a folder inside one, and a page: three clearly different shapes. */
 export const NotebookIcon = () => <Svg><rect x="3" y="1.8" width="10" height="12.4" rx="1.6" /><path d="M6 1.8v12.4M8.2 5.2h3" /></Svg>;
+/** The folder's or page's bookmark colour as a small dot (nothing when uncoloured). */
+const ColourDot = ({ value }: { value: unknown }) => {
+  const c = cssColor(value);
+  return c ? <span className="bm-dot" style={{ background: c }} aria-hidden /> : null;
+};
 export const FolderIcon = () => <Svg><path d="M1.8 4.4a1 1 0 0 1 1-1h3.2l1.4 1.6h5.8a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H2.8a1 1 0 0 1-1-1z" /></Svg>;
 export const PageIcon = () => <Svg><path d="M4 1.8h5.4L12.4 5v9.2H4z M9.2 1.8V5h3.2M6 8h4.4M6 10.6h4.4" /></Svg>;
 
@@ -26,6 +32,8 @@ export interface OutlineActions {
   moveInto: (pageId: string, folder: NodeRec) => void;
   /** Drop a dragged page before/after another page (reorder, or move into that page's folder). */
   place: (pageId: string, target: NodeRec, pos: 'before' | 'after') => void;
+  /** Drop a dragged notebook before/after another notebook (reorder the notebooks). */
+  placeNotebook: (id: string, target: NodeRec, pos: 'before' | 'after') => void;
 }
 
 /** An in-place text box in the tree: Enter or clicking away saves, Escape cancels. Nothing pops up over the top. */
@@ -68,7 +76,7 @@ export function Outline({ rows, pageId, folderId, actions, menuFor, draft, onDra
 }) {
   const [ctx, setCtx] = useState<{ x: number; y: number; node: NodeRec }>();
   const openMenu = (e: React.MouseEvent, node: NodeRec) => { e.preventDefault(); e.stopPropagation(); setCtx({ x: e.clientX, y: e.clientY, node }); };
-  const [drag, setDrag] = useState<{ id: string; over?: { id: string; pos?: 'before' | 'after' } }>();
+  const [drag, setDrag] = useState<{ id: string; notebook?: boolean; over?: { id: string; pos?: 'before' | 'after' } }>();
 
   return (
     <>
@@ -102,19 +110,39 @@ export function Outline({ rows, pageId, folderId, actions, menuFor, draft, onDra
             <li
               role="treeitem"
               aria-expanded={open}
-              className={`folder-row${depth === 0 ? ' top' : ''}${selected ? ' active' : ''}${over ? ' drop' : ''}`}
+              className={`folder-row${depth === 0 ? ' top' : ''}${selected ? ' active' : ''}${over && !drag?.notebook ? ' drop' : ''}${over && drag?.notebook && drag.over?.pos ? ` drop-${drag.over.pos}` : ''}`}
               onContextMenu={(e) => openMenu(e, node)}
+              // Notebooks can be dragged up and down to reorder them (only onto other notebooks).
+              draggable={depth === 0 && renamingId !== node.id}
+              onDragStart={(e) => {
+                if (depth !== 0) return;
+                e.stopPropagation();
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', node.name);
+                setDrag({ id: node.id, notebook: true });
+              }}
+              onDragEnd={() => setDrag(undefined)}
               onDragOver={(e) => {
-                if (!drag) return;
+                if (!drag || drag.id === node.id) return;
+                if (drag.notebook) {
+                  if (depth !== 0) return;
+                  e.preventDefault();
+                  const box = e.currentTarget.getBoundingClientRect();
+                  const pos = e.clientY < box.top + box.height / 2 ? 'before' : 'after';
+                  if (drag.over?.id !== node.id || drag.over.pos !== pos) setDrag({ ...drag, over: { id: node.id, pos } });
+                  return;
+                }
                 e.preventDefault();
                 if (drag.over?.id !== node.id) setDrag({ ...drag, over: { id: node.id } });
               }}
               onDragLeave={() => drag?.over?.id === node.id && setDrag({ ...drag, over: undefined })}
               onDrop={(e) => {
                 e.preventDefault();
-                const id = drag?.id;
+                const d = drag;
                 setDrag(undefined);
-                if (id) actions.moveInto(id, node);
+                if (!d) return;
+                if (d.notebook) { if (d.over?.pos && depth === 0) actions.placeNotebook(d.id, node, d.over.pos); }
+                else actions.moveInto(d.id, node);
               }}
             >
               {renamingId === node.id ? (
@@ -128,6 +156,7 @@ export function Outline({ rows, pageId, folderId, actions, menuFor, draft, onDra
                 <span className="twisty" aria-hidden>{empty ? '·' : open ? '▾' : '▸'}</span>
                 {depth === 0 ? <NotebookIcon /> : <FolderIcon />}
                 <span className="name">{node.name}</span>
+                <ColourDot value={node.sidecar?.color} />
                 {count ? <span className="count" title={`${count} page${count === 1 ? '' : 's'}`}>{count}</span> : null}
               </button>
               )}
@@ -156,7 +185,7 @@ export function Outline({ rows, pageId, folderId, actions, menuFor, draft, onDra
             onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', node.meta?.title ?? node.name); setDrag({ id: node.id }); }}
             onDragEnd={() => setDrag(undefined)}
             onDragOver={(e) => {
-              if (!drag || drag.id === node.id) return;
+              if (!drag || drag.id === node.id || drag.notebook) return;
               e.preventDefault();
               const box = e.currentTarget.getBoundingClientRect();
               const pos = e.clientY < box.top + box.height / 2 ? 'before' : 'after';
@@ -172,19 +201,30 @@ export function Outline({ rows, pageId, folderId, actions, menuFor, draft, onDra
             <button className={`page-row${node.id === pageId ? ' active' : ''}`} style={pad} onClick={() => actions.selectPage(node)} title={node.meta?.title ?? node.name}>
               <PageIcon />
               <span className="name">{node.meta?.title ?? node.name}</span>
+              <ColourDot value={node.meta?.color} />
               {node.dirty === 'create' || node.dirty === 'update' ? <span className="dot" title="Not synced yet" /> : null}
             </button>
           </li>
         );
         };
+        // A folder holding only sub-folders gets no "Add new page" row (James: it isn't a place for pages); an empty one keeps it.
         const items: React.ReactNode[] = [];
-        const openStack: OutlineRow[] = [];
+        const openStack: { f: OutlineRow; pages: boolean; folders: boolean }[] = [];
+        const close = () => {
+          const { f, pages, folders } = openStack.pop()!;
+          if (pages || !folders) items.push(addRow(f));
+        };
         for (const r of rows) {
-          while (openStack.length && openStack[openStack.length - 1].depth >= r.depth) items.push(addRow(openStack.pop()!));
+          while (openStack.length && openStack[openStack.length - 1].f.depth >= r.depth) close();
+          const parent = openStack[openStack.length - 1];
+          if (parent) {
+            if (r.kind === 'page') parent.pages = true;
+            else parent.folders = true;
+          }
           items.push(row(r));
-          if (r.kind === 'folder' && r.open) openStack.push(r);
+          if (r.kind === 'folder' && r.open) openStack.push({ f: r, pages: false, folders: false });
         }
-        while (openStack.length) items.push(addRow(openStack.pop()!));
+        while (openStack.length) close();
         if (draftRow && draft?.parentId === null) items.push(draftRow);
         return items;
       })()}

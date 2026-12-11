@@ -8,6 +8,8 @@ export interface PageMeta {
   modified?: string;
   tags?: string[];
   layout?: 'flow' | 'canvas';
+  /** Bookmark colour (see model/colors.ts). */
+  color?: string;
   [extra: string]: unknown;
 }
 

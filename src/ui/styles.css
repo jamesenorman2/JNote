@@ -23,6 +23,9 @@
   --warn-soft: rgba(233, 189, 110, .14);
   --radius: .65rem;
   --ease: cubic-bezier(.2, .7, .2, 1);
+  /* Bookmark colours (tabs, sidebar dots); muted to sit well on black. */
+  --bm-red: #e5655c; --bm-orange: #e8935a; --bm-yellow: #e3c35b; --bm-green: #6cc287; --bm-teal: #4fc0b8;
+  --bm-blue: #6a9cf0; --bm-purple: #a585e8; --bm-pink: #e57fb5; --bm-grey: #9a9aa3;
   --side-w: 17.5rem;  /* library width (user-resizable) */
   --zoom: 1; /* canvas scale: root font size / 15px (kept in step with the font-size step below and useScale()) */
   --shadow: 0 12px 32px rgba(0, 0, 0, .8), 0 0 0 1px rgba(255, 255, 255, .06);
@@ -567,3 +570,30 @@ button.primary.primary:hover:not(:disabled) { background: var(--accent-strong, v
 .brand { display: inline-flex; align-items: center; gap: .4rem; }
 .brand .app-mark, .brand-title .app-mark { flex: none; }
 .brand-title { display: flex; align-items: center; gap: .5rem; }
+.folder-row.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.folder-row.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+
+/* ---- Folder tabs (bookmarks across the top of the open folder) ---------------------------------- */
+.ftabs { border-bottom: 1px solid var(--line); background: var(--bg); }
+.ftabs-strip { display: flex; gap: .3rem; padding: .45rem .75rem 0; overflow-x: auto; scrollbar-width: thin; max-width: 100%; }
+.ftab {
+  --tab: transparent;
+  display: inline-flex; align-items: center; gap: .35rem; flex: none; max-width: 14rem; padding: .38rem .8rem .42rem;
+  font: inherit; font-size: .86rem; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-bottom: 0;
+  border-top: 3px solid var(--tab); border-radius: 8px 8px 0 0; cursor: pointer; transition: background .15s var(--ease), color .15s var(--ease);
+}
+.ftab .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ftab:hover { color: var(--fg); background: var(--hover); }
+.ftab.tinted { background: color-mix(in srgb, var(--tab) 16%, var(--panel)); color: var(--fg); }
+.ftab.tinted:hover { background: color-mix(in srgb, var(--tab) 26%, var(--panel)); }
+.ftab.active { color: var(--fg); background: var(--raised); border-color: var(--line-strong); border-top-color: var(--tab, var(--accent)); font-weight: 600; }
+.ftab.active:not(.tinted) { border-top-color: var(--accent); }
+.ftab.active.tinted { background: color-mix(in srgb, var(--tab) 30%, var(--raised)); }
+.ftab.sub { font-size: .8rem; }
+.ftab.up { background: none; border-color: transparent; border-top-color: transparent; }
+.ftab svg { width: .95rem; height: .95rem; flex: none; opacity: .8; }
+.bm-dot { width: .5rem; height: .5rem; border-radius: 50%; flex: none; margin-left: .35rem; }
+.menu-pop .swatch { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; margin-right: .55rem; vertical-align: -.05rem; border: 1px solid var(--line-strong); }
+.menu-pop .tick { color: var(--muted); }
+@media (max-width: 760px) { .ftabs-strip { padding: .35rem .4rem 0; } .ftab { max-width: 10rem; padding: .35rem .65rem .4rem; } }
+@media print { .ftabs { display: none; } }

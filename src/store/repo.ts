@@ -235,6 +235,28 @@ export class Repo {
   }
 
   /** Pin a page to the top of the library (kept as `pinned: true` in its front matter, so it syncs and travels with the file). */
+  /** Bookmark colour of a page (undefined = none). Travels in the page's front matter, so it syncs. */
+  async setPageColor(pageId: string, color: string | undefined): Promise<void> {
+    const id = await this.live(pageId);
+    const node = await this.db.nodes.get(id);
+    if (!node || node.kind !== 'page' || node.meta?.color === color) return;
+    await this.db.nodes.put({
+      ...node, meta: { ...node.meta, color, modified: new Date().toISOString() },
+      dirty: node.dirty === 'create' ? 'create' : 'update',
+    });
+    this.onChange();
+  }
+
+  /** Bookmark colour of a folder or notebook. Kept in its _notebook/_section/_group.json. */
+  async setFolderColor(folderId: string, color: string | undefined): Promise<void> {
+    const node = await this.db.nodes.get(await this.live(folderId));
+    if (!node || node.kind !== 'folder' || node.sidecar?.color === color) return;
+    const sidecar = { ...node.sidecar, color };
+    if (!color) delete sidecar.color;
+    await this.db.nodes.put({ ...node, sidecar, sidecarDirty: true });
+    this.onChange();
+  }
+
   async setPagePinned(pageId: string, pinned: boolean): Promise<void> {
     const id = await this.live(pageId);
     const node = await this.db.nodes.get(id);
@@ -300,6 +322,48 @@ export class Repo {
       this.onChange();
       return true;
     };
+  }
+
+  // ---- notebook order ---------------------------------------------------------------------
+
+  /** Put a notebook before/after another one. The order is kept in each notebook's _notebook.json, so it syncs. */
+  async placeNotebook(nodeId: string, targetId: string, pos: 'before' | 'after'): Promise<void> {
+    const list = await this.notebookList();
+    const id = await this.live(nodeId);
+    const target = await this.live(targetId);
+    if (id === target || !list.some((n) => n.id === id) || !list.some((n) => n.id === target)) return;
+    const rest = list.filter((n) => n.id !== id);
+    const at = rest.findIndex((n) => n.id === target) + (pos === 'after' ? 1 : 0);
+    rest.splice(at, 0, list.find((n) => n.id === id)!);
+    await this.saveNotebookOrder(rest);
+  }
+
+  /** Move a notebook one place up (-1) or down (+1). Returns false at either end. */
+  async moveNotebook(nodeId: string, step: -1 | 1): Promise<boolean> {
+    const list = await this.notebookList();
+    const id = await this.live(nodeId);
+    const i = list.findIndex((n) => n.id === id);
+    const j = i + step;
+    if (i < 0 || j < 0 || j >= list.length) return false;
+    [list[i], list[j]] = [list[j], list[i]];
+    await this.saveNotebookOrder(list);
+    return true;
+  }
+
+  private async notebookList(): Promise<NodeRec[]> {
+    const tops = (await this.db.nodes.where('parentId').equals(this.rootId).toArray()).filter((n) => n.dirty !== 'trash');
+    return notebooks(indexNodes(tops, this.rootId));
+  }
+
+  private async saveNotebookOrder(list: NodeRec[]): Promise<void> {
+    await this.db.transaction('rw', this.db.nodes, async () => {
+      for (const [i, n] of list.entries()) {
+        const cur = await this.db.nodes.get(n.id);
+        if (!cur || cur.sidecar?.order === i) continue;
+        await this.db.nodes.put({ ...cur, sidecar: { ...cur.sidecar, order: i }, sidecarDirty: true });
+      }
+    });
+    this.onChange();
   }
 
   // ---- page order within a section -------------------------------------------------------

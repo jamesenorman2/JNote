@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
-export type MenuItem = { label: string; onClick: () => void; danger?: boolean; disabled?: boolean } | 'sep';
+export type MenuItem = { label: string; onClick: () => void; danger?: boolean; disabled?: boolean; /** CSS colour: shows a colour dot before the label. */ swatch?: string; checked?: boolean } | 'sep';
 
 /**
  * A small drop-down of labelled actions. Closes on outside click, Escape or choosing an item.
@@ -40,7 +40,7 @@ export function Menu({ label, title, items, className = 'ghost', caret = true, f
             it === 'sep' ? (
               <hr key={i} />
             ) : (
-              <button key={it.label} role="menuitem" className={it.danger ? 'danger' : ''} disabled={it.disabled} onClick={() => { setOpen(false); it.onClick(); }}>{it.label}</button>
+              <button key={it.label} role="menuitem" className={it.danger ? 'danger' : ''} disabled={it.disabled} onClick={() => { setOpen(false); it.onClick(); }}>{it.swatch !== undefined && <span className="swatch" style={{ background: it.swatch }} />}{it.label}{it.checked && <span className="tick"> ✓</span>}</button>
             ),
           )}
         </div>
