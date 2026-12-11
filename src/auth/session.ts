@@ -26,6 +26,7 @@ export function createSession(clientId: string): Session {
     try {
       return await auth.getToken();
     } catch (e) {
+      if (e instanceof TypeError) throw e; // network trouble reaching the sign-in server: offline, not signed out
       throw new AuthError((e as Error).message);
     }
   });

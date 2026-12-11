@@ -45,3 +45,25 @@ Send the Client ID to Claude. It goes into Vercel as `VITE_GOOGLE_CLIENT_ID` (an
 ## Later (Phase 7, desktop app)
 The Windows desktop app will need its own *Desktop app* client, and the project switched from
 **Testing** to **In production** (otherwise its sign-ins expire after 7 days). Not needed for the web app.
+
+## 6. Stay signed in (no more "Sign in to sync" every hour)
+On its own, the web app can only get one-hour passes from Google, so it asks you to sign in again and again.
+JNote can instead sign in once through its own server (`api/auth/*`, see `api/_auth.ts`). The server keeps Google's
+long-lived pass in an encrypted cookie that page scripts cannot read, and gives the app a fresh one-hour pass whenever it needs one.
+
+1. Google Cloud Console → **APIs & Services → Credentials** → open the JNote *Web application* client.
+   - Under *Authorised redirect URIs* add `https://jnote-omega.vercel.app/api/auth/callback`
+     (and `http://localhost:3000/api/auth/callback` if you use `vercel dev`). **Save**.
+   - Copy the **Client secret**. This one IS a secret: never paste it into chat or the repo.
+2. **Google Auth Platform → Audience**: if *Publishing status* is **Testing**, click **Publish app** (→ *In production*).
+   While the app is in Testing, Google cancels these long-lived passes after 7 days. Leaving it unverified is fine for a personal app;
+   you'll keep seeing the "Google hasn't verified this app" screen when you sign in.
+3. Vercel → the JNote project → **Settings → Environment Variables** (Production), add:
+   - `GOOGLE_CLIENT_SECRET` = the client secret from step 1
+   - `JNOTE_SESSION_SECRET` = any long random text, at least 32 characters (it encrypts the cookie; changing it signs every device out)
+   - `ALLOWED_EMAIL` is probably already there for Ask; if it is set, only that Google account can sign in this way.
+   Then **Deployments → ⋯ → Redeploy**.
+4. On each device, tap **Sign in to sync** (or sign out and in) once. It goes to Google's sign-in page, comes back, and then stays
+   signed in for months. Signing out in JNote removes the pass.
+
+Without these settings JNote works exactly as before (Google popup, one-hour passes).

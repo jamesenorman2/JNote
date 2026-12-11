@@ -1,6 +1,7 @@
 /**
  * Google sign-in using Google Identity Services (token model).
- * Tokens last about an hour; getToken() silently requests a fresh one when needed.
+ * Tokens last about an hour. When the server sign-in is set up (api/_auth.ts), fresh tokens come quietly from
+ * /api/auth/token for months; otherwise a new one needs Google's popup.
  */
 
 // Full Drive access: JNote must see files created outside the app (e.g. by Claude). See BRIEF §11.1.
@@ -10,6 +11,11 @@ const GSI_SRC = 'https://accounts.google.com/gsi/client';
 const SIGNED_IN_HINT = 'jnote.signedIn';
 const TOKEN_KEY = 'jnote.token';
 const SIGN_IN_TIMEOUT_MS = 90_000;
+/** '1' once /api/auth answered as set up (signed in or not), '0' when it is not there (popup sign-in only). */
+const SERVER_KEY = 'jnote.authServer';
+
+/** What the server sign-in (api/_auth.ts) said: a token, "sign in first", or not available at all. */
+type ServerAnswer = { token: string; expiresIn: number } | 'signin' | 'unavailable';
 
 interface TokenResponse {
   access_token?: string;
@@ -74,6 +80,48 @@ export class GoogleAuth {
     } catch { /* ignore a corrupt entry */ }
   }
 
+  /** Is the server sign-in (stays signed in for months) known to be set up? null = not asked yet. */
+  get usesServer(): boolean | null {
+    const v = localStorage.getItem(SERVER_KEY);
+    return v === null ? null : v === '1';
+  }
+
+  private keep(token: string, expiresInSec: number): string {
+    this.token = token;
+    this.expiresAt = Date.now() + expiresInSec * 1000;
+    localStorage.setItem(SIGNED_IN_HINT, '1');
+    localStorage.setItem(TOKEN_KEY, JSON.stringify({ t: this.token, exp: this.expiresAt }));
+    return token;
+  }
+
+  private serverAsk: Promise<ServerAnswer> | null = null;
+  /** Ask our own server for a fresh token (it holds Google's long-lived refresh token in an HttpOnly cookie). */
+  private fromServer(): Promise<ServerAnswer> {
+    this.serverAsk ??= (async (): Promise<ServerAnswer> => {
+      try {
+        const r = await fetch('/api/auth/token', { method: 'POST', credentials: 'same-origin', headers: { accept: 'application/json' } });
+        const body = (await r.json().catch(() => null)) as { access_token?: string; expires_in?: number; error?: string } | null;
+        if (r.ok && body?.access_token) {
+          localStorage.setItem(SERVER_KEY, '1');
+          return { token: body.access_token, expiresIn: body.expires_in ?? 3600 };
+        }
+        if (r.status === 401 && body?.error === 'signin') {
+          localStorage.setItem(SERVER_KEY, '1');
+          return 'signin';
+        }
+        if (r.status === 404 || r.status === 405 || !body) localStorage.setItem(SERVER_KEY, '0');
+        else if (this.usesServer) throw new TypeError('Google is not answering just now'); // retried like being offline
+        return 'unavailable';
+      } catch (e) {
+        if (e instanceof TypeError) throw new TypeError('offline'); // network down: sync shows "offline", not "sign in"
+        throw e;
+      } finally {
+        this.serverAsk = null;
+      }
+    })();
+    return this.serverAsk;
+  }
+
   /** Load Google's script ahead of time so a later sign-in can open its popup straight from a click. */
   preload(): void {
     void this.ensureClient().catch(() => {});
@@ -98,11 +146,7 @@ export class GoogleAuth {
           p.reject(new Error(r.error_description || r.error || 'Sign-in failed'));
           return;
         }
-        this.token = r.access_token;
-        this.expiresAt = Date.now() + (r.expires_in ?? 3600) * 1000;
-        localStorage.setItem(SIGNED_IN_HINT, '1');
-        localStorage.setItem(TOKEN_KEY, JSON.stringify({ t: this.token, exp: this.expiresAt }));
-        p.resolve(r.access_token);
+        p.resolve(this.keep(r.access_token, r.expires_in ?? 3600));
       },
       error_callback: (e) => {
         const p = this.pending;
@@ -131,17 +175,38 @@ export class GoogleAuth {
     });
   }
 
-  /** Interactive sign-in; call from a click handler so the popup isn't blocked. */
-  signIn(): Promise<string> {
+  /**
+   * Interactive sign-in; call from a click handler so a popup isn't blocked. With the server sign-in set up this first
+   * tries for a token quietly, and otherwise goes to Google's sign-in PAGE (the promise then never settles: the page
+   * unloads and comes back at /?signin=ok). Without it, Google's popup as before (tokens last an hour).
+   */
+  async signIn(): Promise<string> {
+    const answer = await this.fromServer().catch(() => 'unavailable' as const);
+    if (typeof answer === 'object') return this.keep(answer.token, answer.expiresIn);
+    if (answer === 'signin') {
+      this.redirectToGoogle();
+      return new Promise<string>(() => {});
+    }
     return this.request(this.hasSignedInBefore ? '' : 'consent');
   }
 
+  /** Full-page sign-in through our server (works in installed phone apps, where popups get lost). */
+  redirectToGoogle(): void {
+    location.assign('/api/auth/start');
+  }
+
   /**
-   * A valid access token. A new one needs Google's window, which browsers (phones especially) only allow straight after a
-   * tap or key press: without one, fail at once so sync shows "Sign in to sync" and the next tap signs in.
+   * A valid access token. With the server sign-in this never needs the user. Otherwise a new one needs Google's window,
+   * which browsers (phones especially) only allow straight after a tap or key press: without one, fail at once so sync
+   * shows "Sign in to sync" and the next tap signs in.
    */
   getToken = async (): Promise<string> => {
     if (this.token && Date.now() < this.expiresAt - 60_000) return this.token;
+    if (this.usesServer !== false) {
+      const answer = await this.fromServer();
+      if (typeof answer === 'object') return this.keep(answer.token, answer.expiresIn);
+      if (answer === 'signin') throw new Error('Sign in again to keep syncing');
+    }
     const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
     if (activation && !activation.isActive) throw new Error('Sign in again to keep syncing');
     return this.request('');
@@ -149,9 +214,11 @@ export class GoogleAuth {
 
   signOut(): void {
     if (this.token) window.google?.accounts.oauth2.revoke(this.token, () => {});
+    if (this.usesServer) void fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
     this.token = null;
     this.expiresAt = 0;
     localStorage.removeItem(SIGNED_IN_HINT);
     localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(SERVER_KEY);
   }
 }

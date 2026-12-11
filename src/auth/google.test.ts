@@ -2,8 +2,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GoogleAuth } from './google';
 
+const answer = (status: number, body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), { status }));
+
 describe('GoogleAuth token persistence', () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    vi.stubGlobal('fetch', answer(404, { error: 'not-configured' })); // no server sign-in: popup only
+  });
+  afterEach(() => vi.unstubAllGlobals());
 
   it('reuses a saved, still-valid token after a refresh without asking Google', async () => {
     localStorage.setItem('jnote.token', JSON.stringify({ t: 'abc', exp: Date.now() + 30 * 60_000 }));
@@ -53,6 +59,45 @@ describe('GoogleAuth token persistence', () => {
       await vi.advanceTimersByTimeAsync(91_000);
       await check;
       expect(asked).toBe(1);
+    });
+  });
+
+  describe('server sign-in (stays signed in)', () => {
+    it('gets fresh tokens from the server without Google or a tap', async () => {
+      const f = answer(200, { access_token: 'srv', expires_in: 3600 });
+      vi.stubGlobal('fetch', f);
+      Object.defineProperty(navigator, 'userActivation', { value: { isActive: false }, configurable: true });
+      const auth = new GoogleAuth('id');
+      expect(await auth.getToken()).toBe('srv');
+      expect(auth.usesServer).toBe(true);
+      expect(await auth.getToken()).toBe('srv');
+      expect(f).toHaveBeenCalledTimes(1); // cached until it nearly expires
+      delete (navigator as unknown as { userActivation?: unknown }).userActivation;
+    });
+    it('asks for sign-in when the server has no session, and signIn goes to the sign-in page', async () => {
+      vi.stubGlobal('fetch', answer(401, { error: 'signin' }));
+      const auth = new GoogleAuth('id');
+      await expect(auth.getToken()).rejects.toThrow(/Sign in again/);
+      const go = vi.spyOn(auth, 'redirectToGoogle').mockImplementation(() => {});
+      void auth.signIn();
+      await vi.waitFor(() => expect(go).toHaveBeenCalled());
+    });
+    it('remembers when the server is not set up and uses the popup from then on', async () => {
+      const f = answer(404, { error: 'not-configured' });
+      vi.stubGlobal('fetch', f);
+      (window as unknown as { google: unknown }).google = {
+        accounts: { oauth2: { initTokenClient: (c: { callback: (r: { access_token: string; expires_in: number }) => void }) => ({ requestAccessToken: () => c.callback({ access_token: 'pop', expires_in: 1 }) }), revoke: () => {} } },
+      };
+      const auth = new GoogleAuth('id');
+      expect(await auth.getToken()).toBe('pop');
+      expect(auth.usesServer).toBe(false);
+      expect(await auth.getToken()).toBe('pop'); // short-lived token, asks Google again but not the server
+      expect(f).toHaveBeenCalledTimes(1);
+    });
+    it('a network failure reads as offline, not as signed out', async () => {
+      localStorage.setItem('jnote.authServer', '1');
+      vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+      await expect(new GoogleAuth('id').getToken()).rejects.toThrow('offline');
     });
   });
 });

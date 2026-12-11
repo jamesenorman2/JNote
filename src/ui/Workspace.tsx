@@ -93,7 +93,8 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     return () => window.removeEventListener('beforeunload', warn);
   }, [status.pending]);
   useEffect(() => {
-    if (!needsAuth) return;
+    // With the server sign-in, signing in again is a trip to Google's page: only from the "Sign in to sync" button, never a stray tap.
+    if (!needsAuth || session.auth.usesServer) return;
     let tried = false;
     const retry = () => {
       if (tried) return;

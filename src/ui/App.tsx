@@ -7,6 +7,14 @@ import { CaptureView } from './CaptureView';
 import { parseCapture, type CaptureParams } from '../capture/clip';
 import { dialogs } from './dialogs';
 
+const SIGNIN_PROBLEMS: Record<string, string> = {
+  cancelled: 'Sign-in was cancelled.',
+  expired: 'That sign-in took too long or was opened twice. Please try again.',
+  failed: 'Google did not accept the sign-in. Please try again.',
+  'no-refresh': 'Google did not give JNote lasting access. Remove JNote under myaccount.google.com → Security → Third-party access, then sign in again.',
+  'wrong-account': 'That Google account is not allowed to use this JNote.',
+};
+
 export function App() {
   if (!config.googleClientId) {
     return (
@@ -33,6 +41,19 @@ function Connected({ clientId }: { clientId: string }) {
   const [capture, setCapture] = useState<CaptureParams | null>(() => parseCapture(location.pathname, location.search));
   const wsRef = useRef(ws);
   wsRef.current = ws;
+  // Back from Google's sign-in page (api/auth/callback): tidy the address, then carry on connecting or report why not.
+  const [returned] = useState(() => {
+    const r = new URLSearchParams(location.search).get('signin');
+    if (r) history.replaceState(null, '', location.pathname);
+    return r;
+  });
+  useEffect(() => {
+    if (!returned) return;
+    if (returned === 'ok') {
+      if (ws) void ws.engine.sync();
+      else void connect();
+    } else setState({ busy: false, error: SIGNIN_PROBLEMS[returned] ?? 'Google sign-in did not finish. Please try again.' });
+  }, [returned]);
 
   useEffect(() => () => { wsRef.current?.engine.stop(); wsRef.current?.search.stop(); }, []);
 

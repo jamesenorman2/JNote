@@ -90,7 +90,13 @@
 - Once it expires, a new token needs Google's popup, which browsers only allow from a click/key press: `WorkspaceView` retries on the first
   interaction while sync status is `auth`. `getToken()` never opens Google's window without a tap (`navigator.userActivation`): it fails at once so status
   becomes `auth`; and any sign-in request gives up after 90 s (a lost popup in the installed Android app used to hang the sync queue for good).
-  A failed/closed sign-in re-arms the tap-to-retry. Truly silent renewal would need the auth-code flow with a refresh token via a Vercel function (needs a client secret; not built).
+  A failed/closed sign-in re-arms the tap-to-retry.
+- Server sign-in (stays signed in for months): `api/_auth.ts` + `api/auth/{start,callback,token,logout}.ts` do Google's authorization-code flow with
+  `access_type=offline`; the refresh token lives AES-GCM-encrypted in an HttpOnly cookie `jn_rt` (path `/api/auth`, rolling 180 days). `GoogleAuth.getToken`
+  POSTs `/api/auth/token` first (no tap needed); 401 `{error:'signin'}` = sign in again, 404 = not set up → popup as before (remembered in localStorage `jnote.authServer`).
+  `signIn()` then goes to `/api/auth/start` (full page); `App` handles the return `/?signin=ok|cancelled|expired|wrong-account|…`. In server mode a stray tap
+  never starts sign-in (only the "Sign in to sync" badge). Needs Vercel env `GOOGLE_CLIENT_SECRET`, `JNOTE_SESSION_SECRET` (James sets them; never in chat/repo),
+  the redirect URI `…/api/auth/callback` in Google Cloud and the OAuth app "In production" (Testing = 7-day refresh tokens). Steps: `docs/SETUP-GOOGLE.md` §6. Tests: `api/auth.test.ts`.
 
 ## Screen sizes (1080p to 4K)
 - Sizes are in `rem`; text is 15px, 16px from 1800px wide, and is **not** scaled further for 1440p/4K (James: "we don't need to make the words bigger"). Don't add `px` sizes for layout or type.
