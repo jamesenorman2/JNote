@@ -17,6 +17,10 @@ export interface NodeRec {
   sidecarFileId?: string;
   sidecarVersion?: string;
   sidecarDirty?: boolean;
+  /** 'meta' once the sidecar lives in .jnote/folders (sidecarFileId then points there). */
+  sidecarHome?: 'meta';
+  /** An old in-folder _section.json etc. still to be removed from Drive after moving it to .jnote/folders. */
+  legacySidecarId?: string;
 
   // Pages (the body lives in `bodies`, so listing pages stays cheap)
   meta?: PageMeta;

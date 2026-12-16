@@ -34,7 +34,7 @@ function pageKids(ix: Index, id: string): NodeRec[] {
   return (ix.kids.get(id) ?? []).filter((n) => n.kind === 'page');
 }
 
-/** Top-level folders in the order the person set (`order` in each notebook's _notebook.json), then by name. */
+/** Top-level folders in the order the person set (`order` in each notebook's sidecar), then by name. */
 export function notebooks(ix: Index): NodeRec[] {
   const rank = (f: NodeRec) => f.sidecar?.order ?? 1e9;
   return folderKids(ix, ix.rootId)

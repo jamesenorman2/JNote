@@ -67,24 +67,26 @@ Drive is the master copy. Each device keeps a full offline copy.
 ```
 0 - Ai Brain/JNote/
 ├── Work/                                  ← notebook (folder)
-│   ├── _notebook.json                     ← colour, section order
-│   ├── Projects/                          ← section group (folder)
-│   │   ├── _group.json
-│   │   └── Riverside/                     ← section (folder)
-│   │       ├── _section.json              ← colour, page order, subpage indent levels
+│   ├── Projects/                          ← folder (any depth)
+│   │   └── Riverside/                     ← folder
 │   │       ├── Kick-off meeting.md        ← page
-│   │       ├── Site plan.md               ← canvas page: readable text version…
-│   │       ├── Site plan.canvas.json      ← …plus a layout file (positions, sizes)
-│   │       └── _attachments/
-│   │           ├── kick-off-meeting/whiteboard.png
-│   │           └── site-plan/drawings.pdf
-├── Daily/2026/12/2026-12-03.md            ← daily notes
+│   │       ├── Site plan.md               ← canvas page (box positions in its YAML header)
+│   │       └── _attachments/              ← pictures and files, one folder per page id
+│   │           ├── 01JE5K…/whiteboard.png
+│   │           └── 01JE5M…/drawings.pdf
 ├── Inbox/                                 ← email and web captures arrive here
-└── .jnote/                                ← app data (rebuildable, hidden from normal browsing)
+├── README-for-AI.md                       ← the layout rules, for AI tools that edit the notes
+└── .jnote/                                ← app data
+    ├── folders/<folder id>.json           ← each folder's colour, page/folder order and indent levels
     ├── trash/                             ← recycle bin (kept until emptied)
+    ├── shared/                            ← read-only Google Docs made by Share
     ├── extracted/                         ← cached text from PDFs, Office files and OCR
     └── import-report/                     ← migration reconciliation logs
 ```
+
+Pictures stay in `_attachments` next to the pages (not in `.jnote`) so the links inside each page are plain relative paths that
+any Markdown viewer or AI tool can follow. Older versions kept each folder's details in `_notebook.json` / `_group.json` / `_section.json`
+inside the folder; the sync engine moves those into `.jnote/folders` automatically.
 
 **Page file format:** Markdown with a YAML block at the top for page details. The page title lives in the YAML `title`; the body does not repeat it as a heading.
 

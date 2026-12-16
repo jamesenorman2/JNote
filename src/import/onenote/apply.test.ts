@@ -90,7 +90,7 @@ describe('runImport', () => {
     const parsed = parsePage(await drive.downloadText(file.id));
     expect(parsed.meta.onenote_id).toBe('{p1}');
     expect(drive.child(drive.child(sec.id, '_attachments')!.id, parsed.meta.id!)).toBeTruthy();
-    expect(JSON.parse(await drive.downloadText(drive.child(sec.id, '_section.json')!.id)).pages).toHaveLength(2);
+    expect(drive.sidecarOf(drive.files.get(nb.id)!.parents[0], sec.id)!.pages).toHaveLength(2);
   });
 });
 

@@ -12,7 +12,7 @@ import { APP_DIR, TRASH_DIR, trashProps } from '../model/bin';
 import { merge3, mergeMeta, same } from './merge';
 import { parseBoxes, splitBlocks } from '../model/canvas';
 import { fileNameFromTitle, isPageFile, parsePage, serializePage, stripExt, uniqueName, type PageMeta } from '../model/page';
-import { parseSidecar, serializeSidecar, sidecarFileName, SIDECAR_NAMES } from '../model/sidecar';
+import { META_DIR, metaFileName, metaFolderOf, parseSidecar, serializeSidecar, SIDECAR_NAMES, splitRole } from '../model/sidecar';
 import type { BodyRec, JNoteDB, NodeRec } from '../store/db';
 import { friendlyError } from '../model/friendly';
 
@@ -180,6 +180,7 @@ export class SyncEngine {
   // ---- pull -----------------------------------------------------------------------------
 
   private async pull(): Promise<void> {
+    await this.metaDirId(); // changes to folder details arrive in .jnote/folders
     const saved = await this.db.getKv<string>('changesToken');
     if (!saved) return this.fullCrawl();
 
@@ -211,6 +212,8 @@ export class SyncEngine {
   }
 
   private async crawl(start: string[], seen: Set<string>): Promise<void> {
+    const legacy: Array<{ f: DriveFile; folderId: string }> = [];
+    const folders = new Set<string>();
     let level = start;
     while (level.length) {
       const nextLevel: string[] = [];
@@ -219,10 +222,11 @@ export class SyncEngine {
           if (f.mimeType === FOLDER_MIME) {
             if (f.name === ATTACHMENTS_DIR || (folderId === this.rootId && f.name === APP_DIR)) continue; // attachment files are fetched on demand, not shown as a section
             seen.add(f.id);
+            folders.add(f.id);
             await this.upsertFolder(f);
             nextLevel.push(f.id);
           } else if (SIDECAR_NAMES[f.name] && folderId !== this.rootId) {
-            await this.applySidecarFile(f, folderId);
+            legacy.push({ f, folderId }); // applied after the .jnote/folders copies, which win
           } else if (isPageFile(f.name) && folderId !== this.rootId) {
             seen.add(f.id);
             await this.upsertPage(f);
@@ -231,6 +235,14 @@ export class SyncEngine {
       });
       level = nextLevel;
     }
+    for (const id of start) if (id !== this.rootId) folders.add(id);
+    // Folder details (colour, order) live in .jnote/folders: one listing covers every folder found.
+    const dir = await this.metaDirId();
+    for (const f of await this.drive.listChildren(dir)) {
+      const id = metaFolderOf(f.name);
+      if (id && folders.has(id)) await this.applySidecarFile(f, id, false);
+    }
+    for (const { f, folderId } of legacy) await this.applySidecarFile(f, folderId, true);
   }
 
   private async applyChanges(all: DriveChange[]): Promise<void> {
@@ -260,6 +272,10 @@ export class SyncEngine {
       return true;
     }
     const parentId = f.parents?.[0];
+    if (parentId && parentId === this.metaDir) {
+      const id = metaFolderOf(f.name);
+      return !id || f.mimeType === FOLDER_MIME || (await this.applySidecarFile(f, id, false)) !== 'unknown';
+    }
     const parent = parentId ? await this.db.nodes.get(parentId) : undefined;
     const inTree = parentId === this.rootId || (!!parent && parent.dirty !== 'trash');
     if (!inTree) {
@@ -275,7 +291,7 @@ export class SyncEngine {
       await this.upsertFolder(f);
       if (isNew) newFolders.push(f.id);
     } else if (SIDECAR_NAMES[f.name]) {
-      if (parentId !== this.rootId) await this.applySidecarFile(f, parentId!);
+      if (parentId !== this.rootId) await this.applySidecarFile(f, parentId!, true);
     } else if (isPageFile(f.name) && parentId !== this.rootId) {
       await this.upsertPage(f);
     }
@@ -458,16 +474,50 @@ export class SyncEngine {
     this.notice(`"${existing.meta?.title ?? existing.name}" was edited here and elsewhere. Your version was saved as "${title}".`);
   }
 
-  private async applySidecarFile(f: DriveFile, folderId: string): Promise<void> {
+  /**
+   * A folder's details arrived: from `.jnote/folders/<id>.json`, or (legacy) an old _section.json etc. inside the folder.
+   * Once a folder's details live in .jnote/folders, a legacy file is only noted for removal (older app versions may still write one).
+   */
+  private async applySidecarFile(f: DriveFile, folderId: string, legacy: boolean): Promise<'unknown' | 'done'> {
     const folder = await this.db.nodes.get(folderId);
-    if (!folder || folder.sidecarVersion === f.version) return;
-    if (folder.sidecarDirty) return; // local ordering change pending wins
-    const sidecar = parseSidecar(await this.drive.downloadText(f.id));
-    const role = SIDECAR_NAMES[f.name];
+    if (!folder || folder.kind !== 'folder') return 'unknown';
+    if (legacy) {
+      if (folder.sidecarHome === 'meta' || folder.sidecarDirty) {
+        if (folder.legacySidecarId !== f.id) await this.db.nodes.put({ ...folder, legacySidecarId: f.id });
+        return 'done';
+      }
+      const sidecar = parseSidecar(await this.drive.downloadText(f.id));
+      const role = SIDECAR_NAMES[f.name];
+      await this.db.nodes.put({
+        ...folder, sidecar, legacySidecarId: f.id, sidecarDirty: true, // to be moved into .jnote/folders on the next push
+        role: folder.parentId === this.rootId ? folder.role : role,
+      });
+      return 'done';
+    }
+    if (folder.sidecarFileId === f.id && folder.sidecarVersion === f.version) return 'done';
+    if (folder.sidecarDirty) return 'done'; // local ordering change pending wins
+    const { sidecar, role } = splitRole(parseSidecar(await this.drive.downloadText(f.id)));
     await this.db.nodes.put({
-      ...folder, sidecar, sidecarFileId: f.id, sidecarVersion: f.version,
-      role: folder.parentId === this.rootId ? folder.role : role,
+      ...folder, sidecar, sidecarFileId: f.id, sidecarVersion: f.version, sidecarHome: 'meta',
+      role: folder.parentId === this.rootId ? folder.role : role ?? folder.role,
     });
+    return 'done';
+  }
+
+  /** `.jnote/folders` in Drive (every folder's colour and order), created if needed. */
+  private metaDir?: string;
+  async metaDirId(): Promise<string> {
+    if (this.metaDir) return this.metaDir;
+    const cached = await this.db.getKv<string>('metaDirId');
+    if (cached) return (this.metaDir = cached);
+    const dot = (await this.drive.findFolder(this.rootId, APP_DIR)) ?? (await this.drive.createFolder(this.rootId, APP_DIR));
+    const dir = (await this.drive.findFolder(dot.id, META_DIR)) ?? (await this.drive.createFolder(dot.id, META_DIR));
+    await this.db.setKv('metaDirId', dir.id);
+    return (this.metaDir = dir.id);
+  }
+  private async forgetMetaDir(): Promise<void> {
+    this.metaDir = undefined;
+    await this.db.setKv('metaDirId', undefined);
   }
 
   // ---- download page bodies -------------------------------------------------------------
@@ -585,19 +635,55 @@ export class SyncEngine {
   }
 
   private async pushSidecars(): Promise<void> {
+    // Folders whose details still sit in an old in-folder file: copy them to .jnote/folders, then remove the old file.
+    await this.db.nodes
+      .filter((n) => n.kind === 'folder' && !!n.sidecarFileId && n.sidecarHome !== 'meta')
+      .modify((n) => {
+        n.legacySidecarId = n.legacySidecarId ?? n.sidecarFileId;
+        n.sidecarFileId = undefined;
+        n.sidecarVersion = undefined;
+        n.sidecarDirty = true;
+      });
     const todo = await this.db.nodes
       .filter((n) => n.kind === 'folder' && !!n.sidecarDirty && !isLocalId(n.id) && n.dirty !== 'trash')
       .toArray();
+    let existing: Map<string, DriveFile> | undefined; // what is already in .jnote/folders (another device may have moved it first)
     for (const n of todo) {
-      const content = serializeSidecar(n.sidecar ?? {});
       const role = n.parentId === this.rootId ? 'notebook' : n.role === 'group' ? 'group' : 'section';
-      const f = n.sidecarFileId
-        ? await this.drive.updateTextFile(n.sidecarFileId, content, JSON_MIME)
-        : await this.drive.createTextFile(n.id, sidecarFileName(role), content, JSON_MIME);
+      const content = serializeSidecar({ role, ...(n.sidecar ?? {}) });
+      let f: DriveFile;
+      try {
+        const dir = await this.metaDirId();
+        let id = n.sidecarFileId;
+        if (!id) {
+          existing ??= new Map((await this.drive.listChildren(dir)).map((x) => [x.name, x]));
+          id = existing.get(metaFileName(n.id))?.id;
+        }
+        f = id ? await this.drive.updateTextFile(id, content, JSON_MIME) : await this.drive.createTextFile(dir, metaFileName(n.id), content, JSON_MIME);
+      } catch (e) {
+        if (e instanceof DriveError && e.status === 404) {
+          // The file or .jnote/folders was removed in Drive: start again next time.
+          await this.forgetMetaDir();
+          await this.db.nodes.update(n.id, { sidecarFileId: undefined, sidecarVersion: undefined });
+          existing = undefined;
+          continue;
+        }
+        throw e;
+      }
       const cur = await this.db.nodes.get(n.id);
       if (!cur) continue;
       const unchanged = JSON.stringify(cur.sidecar) === JSON.stringify(n.sidecar);
-      await this.db.nodes.put({ ...cur, sidecarFileId: f.id, sidecarVersion: f.version, sidecarDirty: unchanged ? false : true });
+      await this.db.nodes.put({ ...cur, sidecarFileId: f.id, sidecarVersion: f.version, sidecarHome: 'meta', sidecarDirty: unchanged ? false : true });
+    }
+    // Old in-folder files whose content is now safely in .jnote/folders.
+    const old = await this.db.nodes.filter((n) => n.kind === 'folder' && !!n.legacySidecarId && n.sidecarHome === 'meta' && !n.sidecarDirty).toArray();
+    for (const n of old) {
+      try {
+        await this.drive.trash(n.legacySidecarId!);
+      } catch (e) {
+        if (!(e instanceof DriveError && e.status === 404)) throw e;
+      }
+      await this.db.nodes.update(n.id, { legacySidecarId: undefined });
     }
   }
 

@@ -77,6 +77,13 @@ export class FakeDrive implements DriveApi {
     this.get(id).trashed = true;
     this.touch(this.get(id));
   }
+  /** A folder's details (colour, order) as stored in .jnote/folders/<id>.json, or undefined. */
+  sidecarOf(root: string, folderId: string): (Record<string, unknown> & { pages?: Array<{ id: string; level: number }> }) | undefined {
+    const dot = this.child(root, '.jnote');
+    const dir = dot && this.child(dot.id, 'folders');
+    const f = dir && this.child(dir.id, `${folderId}.json`);
+    return f ? JSON.parse(f.content) : undefined;
+  }
   child(parent: string, name: string): FFile | undefined {
     return [...this.files.values()].find((f) => f.parents.includes(parent) && f.name === name && !f.trashed);
   }

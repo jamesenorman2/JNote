@@ -217,7 +217,7 @@
 - Write UI sentences so the full stop reads naturally (avoid "Noted.'s" mid-sentence where possible).
 
 ## Notebook order, folder tabs, bookmark colours
-- Notebooks: alphabetical until reordered; the position is `order` in each notebook's `_notebook.json` (sidecar, syncs via `pushSidecars`). `tree.notebooks()` sorts by it.
+- Notebooks: alphabetical until reordered; the position is `order` in each notebook's sidecar (syncs via `pushSidecars`). `tree.notebooks()` sorts by it.
   `Repo.placeNotebook` (drag a notebook row onto another, `.folder-row.drop-before/after`) and `Repo.moveNotebook` (menu "Move notebook up/down", for touch).
 - `FolderTabs` (`src/ui/library/FolderTabs.tsx`): under the page bar, the open folder (`r.folder`) as OneNote-style tabs: "‹ parent" (not for notebooks), sub-folders, then pages, in library order.
   Clicking a page tab keeps the folder; clicking a folder tab opens it. Right-click / long-press a tab = colour menu.
@@ -232,3 +232,10 @@
 - Prev/next: pages of the open page's folder in library order; pagebar buttons (desktop), Alt+↑/↓, phone swipe on `main.editor` (≥90px across, <45px down, <600ms, not on canvas/pictures/inputs or with a text selection).
 - Three columns: only from 1000px wide (`useMedia`); `.body.three` grid, `PageList.tsx` middle column (sort: library order / last edited / name, `jnote.listSort`), Outline `foldersOnly`.
 - Smart lists in the `.quick` area (foldable like Pinned/Recent): Edited today (`meta.modified` today), Open to-dos (bodies scanned 1.5 s after changes settle, `hasOpenTodo`), Inbox to sort (top-level folder named Inbox). 6 shown, then an "All N…" row.
+
+## Folder details live in `.jnote/folders` (Drive tidy)
+- Each folder's sidecar (colour, `order`, `folders`, `pages`, plus `role`) is `.jnote/folders/<folder Drive id>.json` (`META_DIR`, `metaFileName`, `splitRole` in `model/sidecar.ts`),
+  so notebook folders in Drive hold only pages, sub-folders and `_attachments`, and details survive renames/moves/Bin restores. `SyncEngine.metaDirId()` finds/creates it (kv `metaDirId`).
+- Migration: old in-folder `_notebook/_group/_section.json` ("legacy") are read, copied to `.jnote/folders` on the next push, then trashed (`NodeRec.legacySidecarId`, `sidecarHome: 'meta'`).
+  Once a folder is `meta`, a legacy file (an older app version) is only removed, never applied. Crawls apply `.jnote/folders` before legacy files. `_attachments` deliberately stays next to pages (portable relative links).
+- Tests: `FakeDrive.sidecarOf(root, folderId)`; engine.test "folder details move to .jnote/folders".

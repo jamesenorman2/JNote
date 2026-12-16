@@ -1,6 +1,6 @@
 /**
  * Bookmark colours for folders and pages (tabs and sidebar dots). Stored as a short name: `color` in a page's front matter,
- * `color` in a folder's _notebook/_section/_group.json. Older values may be hex (#rrggbb, e.g. from OneNote) and are shown as-is.
+ * `color` in a folder's sidecar (.jnote/folders/<id>.json). Older values may be hex (#rrggbb, e.g. from OneNote) and are shown as-is.
  */
 export const BOOKMARK_COLORS = [
   { id: 'red', label: 'Red' },

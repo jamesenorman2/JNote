@@ -247,7 +247,7 @@ export class Repo {
     this.onChange();
   }
 
-  /** Bookmark colour of a folder or notebook. Kept in its _notebook/_section/_group.json. */
+  /** Bookmark colour of a folder or notebook. Kept in its sidecar (.jnote/folders/<id>.json). */
   async setFolderColor(folderId: string, color: string | undefined): Promise<void> {
     const node = await this.db.nodes.get(await this.live(folderId));
     if (!node || node.kind !== 'folder' || node.sidecar?.color === color) return;
@@ -326,7 +326,7 @@ export class Repo {
 
   // ---- notebook order ---------------------------------------------------------------------
 
-  /** Put a notebook before/after another one. The order is kept in each notebook's _notebook.json, so it syncs. */
+  /** Put a notebook before/after another one. The order is kept in each notebook's sidecar, so it syncs. */
   async placeNotebook(nodeId: string, targetId: string, pos: 'before' | 'after'): Promise<void> {
     const list = await this.notebookList();
     const id = await this.live(nodeId);

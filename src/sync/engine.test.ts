@@ -59,6 +59,63 @@ describe('first sync', () => {
   });
 });
 
+describe('folder details move to .jnote/folders', () => {
+  it('moves old _notebook.json / _section.json files out of the folders, keeping colour, order and role', async () => {
+    const nb = drive.addFolder('root', 'Work');
+    drive.addFile(nb, '_notebook.json', '{"color":"teal","order":2}');
+    const sec = drive.addFolder(nb, 'Plans');
+    drive.addFile(sec, '_group.json', '{"folders":["Sub"]}');
+    drive.addFolder(sec, 'Sub');
+
+    await sync();
+    await sync();
+
+    expect(drive.child(nb, '_notebook.json')).toBeUndefined();
+    expect(drive.child(sec, '_group.json')).toBeUndefined();
+    expect(drive.sidecarOf('root', nb)).toMatchObject({ role: 'notebook', color: 'teal', order: 2 });
+    expect(drive.sidecarOf('root', sec)).toMatchObject({ role: 'group', folders: ['Sub'] });
+    const work = await db.nodes.get(nb);
+    expect(work).toMatchObject({ sidecar: { color: 'teal', order: 2 }, sidecarHome: 'meta', sidecarDirty: false });
+    expect(work?.legacySidecarId).toBeUndefined();
+    expect((await db.nodes.get(sec))?.role).toBe('group');
+  });
+
+  it('a device that synced before the change moves its folders across too', async () => {
+    const nb = drive.addFolder('root', 'Work');
+    const old = drive.addFile(nb, '_notebook.json', '{"color":"red"}');
+    // As left by an older version: the sidecar id points at the in-folder file.
+    await db.nodes.put({ id: nb, kind: 'folder', parentId: 'root', name: 'Work', sidecar: { color: 'red' }, sidecarFileId: old, sidecarVersion: '1' });
+    await db.setKv('changesToken', await drive.getStartPageToken());
+    await sync();
+    expect(drive.files.get(old)!.trashed).toBe(true);
+    expect(drive.sidecarOf('root', nb)).toMatchObject({ color: 'red' });
+  });
+
+  it('reads details another device saved in .jnote/folders, and they win over a stray old file', async () => {
+    const nb = drive.addFolder('root', 'Work');
+    await sync();
+    const dot = drive.child('root', '.jnote')!;
+    const dir = drive.child(dot.id, 'folders')!;
+    drive.addFile(dir.id, `${nb}.json`, '{"role":"notebook","color":"blue"}');
+    drive.addFile(nb, '_notebook.json', '{"color":"red"}'); // an older app version wrote this
+    await sync();
+    await sync();
+    expect((await db.nodes.get(nb))?.sidecar).toEqual({ color: 'blue' });
+    expect(drive.child(nb, '_notebook.json')).toBeUndefined();
+  });
+
+  it('a renamed folder keeps its details (they are filed by the folder id, not its name)', async () => {
+    const nb = await repo.createNotebook('Work');
+    await repo.setFolderColor(nb, 'green');
+    await sync();
+    const id = await db.currentId(nb);
+    await repo.renameFolder(id, 'Office');
+    await sync();
+    expect(drive.sidecarOf('root', id)).toMatchObject({ color: 'green' });
+    expect((await db.nodes.get(id))?.sidecar?.color).toBe('green');
+  });
+});
+
 describe('local changes reach Drive', () => {
   it('creates folders, sidecars and pages with front matter, in the right place', async () => {
     await seeded();
@@ -70,8 +127,9 @@ describe('local changes reach Drive', () => {
     expect(parsed.meta.title).toBe('First');
     expect(parsed.meta.id).toHaveLength(26);
     expect(parsed.body).toBe('Hello **world**\n');
-    expect(drive.child(work.id, '_notebook.json')).toBeTruthy();
-    const order = JSON.parse(drive.text(drive.child(plans.id, '_section.json')!.id));
+    expect(drive.child(work.id, '_notebook.json')).toBeUndefined(); // details live in .jnote/folders, not in the notebook
+    expect(drive.sidecarOf('root', work.id)?.role).toBe('notebook');
+    const order = drive.sidecarOf('root', plans.id)!;
     expect(order.pages).toEqual([{ id: parsed.meta.id, level: 0 }]);
     // no temporary ids left behind
     expect((await db.nodes.toArray()).some((x) => isLocalId(x.id))).toBe(false);
@@ -135,7 +193,7 @@ describe('local changes reach Drive', () => {
     await repo.reorderPage(b, 'indent');
     await sync();
     const s = drive.child(drive.child('root', 'N')!.id, 'S')!;
-    const order = JSON.parse(drive.text(drive.child(s.id, '_section.json')!.id)).pages;
+    const order = drive.sidecarOf('root', s.id)!.pages;
     const idOf = async (id: string) => (await db.nodes.get(id))?.meta?.id;
     expect(order).toEqual([
       { id: (await db.nodes.toArray()).find((x) => x.meta?.title === 'A')!.meta!.id, level: 0 },
@@ -421,8 +479,8 @@ describe('moving pages', () => {
     const attB = drive.child(secB.id, '_attachments')!;
     expect(drive.child(attB.id, page.meta!.id!)).toBeTruthy();
     expect(drive.child(drive.child(secA.id, '_attachments')!.id, page.meta!.id!)).toBeUndefined();
-    const orderA = JSON.parse(drive.files.get(drive.child(secA.id, '_section.json')!.id)!.content).pages ?? [];
-    const orderB = JSON.parse(drive.files.get(drive.child(secB.id, '_section.json')!.id)!.content).pages;
+    const orderA = drive.sidecarOf('root', secA.id)?.pages ?? [];
+    const orderB = drive.sidecarOf('root', secB.id)!.pages!;
     expect(orderA).toHaveLength(0);
     expect(orderB.map((e: { id: string }) => e.id)).toEqual([page.meta!.id]);
   });

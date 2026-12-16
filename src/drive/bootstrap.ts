@@ -19,7 +19,7 @@ export const STANDARD_FOLDERS: readonly string[][] = [
 
 export const README_FOR_AI_NAME = 'README-for-AI.md';
 
-export const README_VERSION = 3;
+export const README_VERSION = 4;
 const README_MARK = `<!-- jnote-readme: ${README_VERSION} -->`;
 
 export const README_FOR_AI = `${README_MARK}
@@ -33,9 +33,11 @@ You may read and edit these files. Please follow these rules so the app stays co
   and any folder can hold pages and other folders.
 - A folder contains one \`.md\` file per **page**, plus an \`_attachments/<page id>/\` folder for those pages' images and files.
   In a page, refer to them with a relative path, e.g. \`![alt](_attachments/<page id>/photo.png)\` or \`[plan.pdf](_attachments/<page id>/plan.pdf)\`.
-- \`_notebook.json\`, \`_group.json\` and \`_section.json\` hold colours and ordering. Don't edit these unless asked.
+- Colours and the order of pages and folders are kept in \`.jnote/folders/<folder's Drive id>.json\`, not in the folders themselves.
+  You don't need to touch them: a page or folder that isn't listed there just appears at the end, by name.
+  (Older versions used \`_notebook.json\` / \`_section.json\` / \`_group.json\` inside the folders; the app moves those across by itself.)
 - \`Inbox/\` receives captured email and web clips.
-- \`.jnote/\` is app data (recycle bin, caches, import logs). Don't edit it.
+- \`.jnote/\` is app data (folder colours and order, recycle bin, caches, import logs). Don't edit it.
 
 ## Editing pages
 - Pages are Markdown with a YAML header (\`id\`, \`title\`, \`created\`, \`modified\`, \`tags\`, \`layout\`).
