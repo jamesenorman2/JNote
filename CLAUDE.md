@@ -2,6 +2,7 @@
 
 - Brief: `docs/BRIEF.md` (scope, storage layout, phases). Google setup: `docs/SETUP-GOOGLE.md`.
 - Stack: React + TypeScript + Vite installable web app; Drive v3 via `src/drive/client.ts`.
+- UI code is grouped in `src/ui/{shell,library,editor,panels,common}/` (see the table in README.md); `src/ui/styles.css` stays at the top. Put new UI files in the matching folder.
 - Drive location: `My Drive/0 - Ai Brain/JNote` (configurable via `VITE_JNOTE_*` env vars).
 
 ## Workflow (agreed with James)
@@ -22,7 +23,7 @@
 ## Attachments and OneNote import
 - Attachments live at `<section>/_attachments/<page meta id>/<file>`, are cached in the IndexedDB `blobs` table and uploaded by `SyncEngine.pushBlobs()`.
 - OneNote import: `tools/onenote-export/Export-OneNote.ps1` (Windows, COM) writes a dump folder; `src/import/onenote/` converts it
-  (`hierarchy.ts`, `inline.ts`, `page.ts`, `apply.ts`) into local DB records that sync normally; UI in `src/ui/ImportView.tsx`.
+  (`hierarchy.ts`, `inline.ts`, `page.ts`, `apply.ts`) into local DB records that sync normally; UI in `src/ui/panels/ImportView.tsx`.
   Imported pages carry `onenote_id` (re-runs skip them). The XML handling is written from OneNote's documented schema and is
   not yet validated on real data. See `docs/IMPORT-ONENOTE.md`.
 
@@ -43,7 +44,7 @@
 
 ## Phase 5 (canvas, capture, move)
 - Canvas pages: body = text boxes separated by `<!-- block -->`; header `canvas: [[x,y,w,h],…]` (same order). Model in
-  `src/model/canvas.ts`, UI in `src/ui/CanvasPage.tsx`, switch with `Repo.setPageLayout`. No separate `.canvas.json` file
+  `src/model/canvas.ts`, UI in `src/ui/editor/CanvasPage.tsx`, switch with `Repo.setPageLayout`. No separate `.canvas.json` file
   (deliberate: positions then travel with renames, moves, history and sync). OneNote canvas pages import this way.
 - Capture: `src/capture/clip.ts` + `CaptureView` handle `/capture?title=&url=&text=` (bookmarklet, PWA share target in the manifest,
   iOS Shortcut) and write a page into `Inbox/` (waits for the first sync so it never creates a second Inbox).
@@ -64,7 +65,7 @@
   `parseAnswer` only links pages Claude actually saw), `transform.ts` (tidy/summary/actions/tags), `diff.ts`, `apply.ts` (accepts a proposal; refuses if the page changed), `claude.ts` (`makeSend`).
 - Keep the assistant's reply content verbatim when continuing a conversation (thinking blocks must be passed back unchanged); send all tool results in one user message.
   No `temperature`/`top_p`, no forced `tool_choice`, no `budget_tokens` for these models.
-- AI only proposes; UI is `src/ui/AskView.tsx` (stays mounted when closed so the chat survives) and `src/ui/AiPageView.tsx`, both showing `DiffView`.
+- AI only proposes; UI is `src/ui/panels/AskView.tsx` (stays mounted when closed so the chat survives) and `src/ui/panels/AiPageView.tsx`, both showing `DiffView`.
 - The function and Claude are only exercised with fakes in tests and a stubbed `/api/claude` in the browser check; the first real call is still to be done by hand.
 
 ## Phase 7 (desktop, sharing)
@@ -73,10 +74,10 @@
 - Real Drive and the real desktop build are still untested by hand.
 
 ## UX pass (after phase 7)
-- Header: Search, Ask + a labelled **More** menu (`src/ui/Menu.tsx`); phone header stays on one row and menus become full-width sheets.
+- Header: Search, Ask + a labelled **More** menu (`src/ui/common/Menu.tsx`); phone header stays on one row and menus become full-width sheets.
 - Page actions live in a bar above the editor (AI, Share, Page menu); section actions in the tab bar's Section menu. No icon-only or coloured-emoji controls (labelled text buttons); the one exception is the "⋯" actions button on folder rows in the library.
 - New pages focus and select the title; empty notebook/section states have a primary button; the first real notebook opens by default (not Inbox).
-- No native `prompt()`/`confirm()`/`alert()`: use `dialogs.ask/confirm/notify` (`src/ui/dialogs.ts`, rendered by `DialogHost` in `main.tsx`).
+- No native `prompt()`/`confirm()`/`alert()`: use `dialogs.ask/confirm/notify` (`src/ui/common/dialogs.ts`, rendered by `DialogHost` in `main.tsx`).
 - Drag and drop (desktop mouse): drag a page row to reorder (`Repo.placePage`, `moveTo` in `model/order.ts`), or onto a section tab to move it. The Page menu does the same on touch screens.
 
 ## Theme (dark redesign)
@@ -108,13 +109,13 @@
   (proportions kept), Crop = drag edges in. Crop is non-destructive: `Box.crop {l,t,r,b}` fractions, stored as entries 5-8 of the `canvas:` header row.
   Right-click (mouse) or press-and-hold 500 ms (touch) on empty canvas opens Paste here / Text box here / Picture from file here; Ctrl+V on the canvas
   (outside a text box) pastes at the last pointer position. `navigator.clipboard.read()` may be refused: the notice then points to Ctrl+V / file.
-- Pictures in normal pages: `PictureView` (`src/ui/pictureView.ts`, plain-DOM ProseMirror node view used by the image extension). Click selects; corner = resize,
+- Pictures in normal pages: `PictureView` (`src/ui/editor/pictureView.ts`, plain-DOM ProseMirror node view used by the image extension). Click selects; corner = resize,
   Crop = edge handles, Full width, View. Size and crop are stored in the Markdown image TITLE (`model/picture.ts`): `![a](p "w=320; crop=l,t,r,b")`, other
   title text kept; the file is never changed. Other viewers (print, share, other Markdown apps) show the whole picture at full width.
 
 ## Library tree (replaced notebook dropdown + section tabs)
 - The left pane is one outline of **every top-level folder** (Projects, Proposals, Handbook, …), each expandable to any depth; any folder holds pages and
-  folders. `src/model/nav.ts` (`Nav {open[], folder?, page?}`, `buildOutline`, `pagesBelow`, `resolveNav`) and `src/ui/Outline.tsx`; storage is unchanged
+  folders. `src/model/nav.ts` (`Nav {open[], folder?, page?}`, `buildOutline`, `pagesBelow`, `resolveNav`) and `src/ui/library/Outline.tsx`; storage is unchanged
   (top-level Drive folder = old "notebook"; new sub-folders are created with role `section`, role is otherwise ignored by the UI).
 - "Add page" goes to the folder last clicked, else the folder of the selected page. Page rows: drag to reorder or onto a folder to move it. Folder rows have a "⋯" menu
   (new page/folder, rename, print/share the whole folder incl. sub-folders, delete). Nav persists in localStorage `jnote.nav2`; opening a search result expands its ancestors.
@@ -157,12 +158,12 @@
 - No "Add page" button. The library header is "Notebooks ＋" (new notebook). Right-click (or the ⋯ button) on a notebook/folder: New page, New folder, Rename, Delete; on a page: Pin, Rename, Move to…, Delete;
   on empty sidebar space: New notebook, Collapse all, Expand all. One `menuFor(node)` in `Workspace` feeds both; `ContextMenu.tsx` renders it. Alt+N still makes a page in the current folder.
 - Ctrl+K = `CommandPalette` (type to jump to a page, `>` for commands); advanced search/tags/to-dos are commands. Esc closes any full-screen panel; Back closes it too.
-- `toasts` (`src/ui/toasts.ts`, `ToastHost`) are non-blocking messages; `useAction` ignores double clicks on async buttons. Not yet applied everywhere.
+- `toasts` (`src/ui/common/toasts.ts`, `ToastHost`) are non-blocking messages; `useAction` ignores double clicks on async buttons. Not yet applied everywhere.
 
 ## Icons and merging
 - App icon: made by `npm run icons` (`tools/make-icons.mjs`, sharp) into `public/icons/app-v3-*` and `src-tauri/icons/*` (incl. `icon.ico`). Style matches James's other apps
   (Do It / Task-Bubbles, People): plain pure-black square, ONE thick (stroke 30 on 512) rounded pure-white line glyph: a pencil over a line. Bump `V` for a new icon so phones refresh.
-  `AppMark` (`src/ui/AppMark.tsx`) draws the same glyph next to the name. In-app icons are white/grey (accent blue is for focus/selection only).
+  `AppMark` (`src/ui/shell/AppMark.tsx`) draws the same glyph next to the name. In-app icons are white/grey (accent blue is for focus/selection only).
 - Simultaneous edits: `src/sync/merge.ts` `merge3(base, ours, theirs)` (line-based; null when the same lines clash). The engine keeps `BodyRec.base` (Drive's last text) and `tryMerge` combines
   changes to different parts; only clashing lines produce a "(conflict)" copy.
 - Merges also combine page details (front matter) three-way via `mergeMeta` against `BodyRec.baseMeta`: a rename/pin/move/tag change made only on the
@@ -198,7 +199,7 @@
 - Inline name boxes only select-all on mouse devices; on touch the cursor starts at the end (a fully selected box swallowed taps, so the cursor couldn't be placed).
 
 ## Robustness pass (James: "make it feel less flimsy")
-- One sync badge (`SyncBadge` in `src/ui/SyncPanel.tsx`, wording from `syncSummary`: Saved / Saving N… / Offline · N waiting / Sign in to sync / Needs attention). Clicking it opens
+- One sync badge (`SyncBadge` in `src/ui/panels/SyncPanel.tsx`, wording from `syncSummary`: Saved / Saving N… / Offline · N waiting / Sign in to sync / Needs attention). Clicking it opens
   `SyncPanel` (last synced, waiting list, conflict copies, last problem with technical details, recent activity, Sync now). Engine keeps `status.lastError` and `status.log` (30 entries, `record()`).
 - `friendlyError` (`src/model/friendly.ts`) turns errors into one plain sentence that says whether anything was lost; use it for every message shown to the user (never `err.message`).
 - Delete and move show a toast with **Undo** instead of a confirm (only deleting a whole notebook still asks). `Repo.deleteNode` returns an `Undo`; if the deletion already reached Drive,
@@ -218,13 +219,13 @@
 ## Notebook order, folder tabs, bookmark colours
 - Notebooks: alphabetical until reordered; the position is `order` in each notebook's `_notebook.json` (sidecar, syncs via `pushSidecars`). `tree.notebooks()` sorts by it.
   `Repo.placeNotebook` (drag a notebook row onto another, `.folder-row.drop-before/after`) and `Repo.moveNotebook` (menu "Move notebook up/down", for touch).
-- `FolderTabs` (`src/ui/FolderTabs.tsx`): under the page bar, the open folder (`r.folder`) as OneNote-style tabs: "‹ parent" (not for notebooks), sub-folders, then pages, in library order.
+- `FolderTabs` (`src/ui/library/FolderTabs.tsx`): under the page bar, the open folder (`r.folder`) as OneNote-style tabs: "‹ parent" (not for notebooks), sub-folders, then pages, in library order.
   Clicking a page tab keeps the folder; clicking a folder tab opens it. Right-click / long-press a tab = colour menu.
 - Bookmark colours (`src/model/colors.ts`, tokens `--bm-*`): pages `color:` in front matter (`Repo.setPageColor`), folders `color` in their sidecar (`Repo.setFolderColor`); hex values
   (OneNote) shown as-is. Sidebar shows a dot; menus have "Colour…". `MenuItem` supports `swatch`/`checked`.
 
 ## Settings (per device) and navigation options
-- `src/ui/settings.ts` (`settings.get/set/subscribe`, `useSettings`; localStorage `jnote.settings`, unknown/damaged values fall back to `DEFAULT_SETTINGS`). Panel: More → Settings… (`SettingsPanel.tsx`, switches).
+- `src/ui/shell/settings.ts` (`settings.get/set/subscribe`, `useSettings`; localStorage `jnote.settings`, unknown/damaged values fall back to `DEFAULT_SETTINGS`). Panel: More → Settings… (`SettingsPanel.tsx`, switches).
   James asked for these as options: **Folder overview cards** (on), **Folder tabs** (on), **Clickable path** (on), **Previous/next page** (on), **Three columns** (on, James asked), **Smart lists** (on).
 - Overview: `FolderOverview.tsx` when a folder is open and no page; cards = sub-folders, then pages (title, `snippetOf`, first picture via `firstImage` + `ws.attachments.get`, max 30 pictures, `shortDate`, colour). Helpers in `src/model/overview.ts`.
 - Path: `Crumbs.tsx` "Notebooks › A › B", each part drops down its folders and pages (40 max). Hidden on phones.

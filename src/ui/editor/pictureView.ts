@@ -1,8 +1,8 @@
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { Editor } from '@tiptap/core';
 import type { NodeView } from '@tiptap/pm/view';
-import { cleanCrop, type Crop } from '../model/canvas';
-import { parsePictureTitle, pictureTitle, type PictureLook } from '../model/picture';
+import { cleanCrop, type Crop } from '../../model/canvas';
+import { parsePictureTitle, pictureTitle, type PictureLook } from '../../model/picture';
 import type { ResolveAttachment } from './extensions';
 
 const NONE: Crop = { l: 0, t: 0, r: 0, b: 0 };

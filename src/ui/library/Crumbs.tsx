@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { folderChildren, notebooks, pagesOf, pathTo, type Index } from '../model/tree';
-import type { NodeRec } from '../store/db';
-import { ContextMenu } from './ContextMenu';
-import type { MenuItem } from './Menu';
+import { folderChildren, notebooks, pagesOf, pathTo, type Index } from '../../model/tree';
+import type { NodeRec } from '../../store/db';
+import { ContextMenu } from '../common/ContextMenu';
+import type { MenuItem } from '../common/Menu';
 
 const MAX_ITEMS = 40;
 const titleOf = (p: NodeRec) => p.meta?.title || p.name.replace(/\.md$/, '') || 'Untitled';

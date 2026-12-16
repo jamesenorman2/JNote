@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import type { Workspace } from '../auth/session';
+import type { Workspace } from '../../auth/session';
 
 /** Tag chips for the open page, with an add box. Tags live in the page's header (`tags:`). */
 export function TagBar({ ws, pageId }: { ws: Workspace; pageId: string }) {

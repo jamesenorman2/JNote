@@ -1,9 +1,9 @@
-import { friendlyError } from '../model/friendly';
+import { friendlyError } from '../../model/friendly';
 import { useCallback, useEffect, useState } from 'react';
-import { Skeleton } from './Skeleton';
-import type { Workspace } from '../auth/session';
-import type { BinItem } from '../model/bin';
-import { dialogs } from './dialogs';
+import { Skeleton } from '../common/Skeleton';
+import type { Workspace } from '../../auth/session';
+import type { BinItem } from '../../model/bin';
+import { dialogs } from '../common/dialogs';
 
 export function BinView({ ws, onClose }: { ws: Workspace; onClose: () => void }) {
   const [items, setItems] = useState<BinItem[]>();

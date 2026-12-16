@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ago, syncSummary } from './SyncPanel';
-import type { SyncStatus } from '../sync/engine';
+import type { SyncStatus } from '../../sync/engine';
 
 const base: SyncStatus = { state: 'idle', pending: 0, loading: 0, notices: [], log: [] };
 

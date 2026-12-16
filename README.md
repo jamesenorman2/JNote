@@ -1,17 +1,22 @@
-# JNote
+# Noted.
 
-A personal OneNote replacement: an installable web app (PC, phone, tablet) that stores every note as
-Markdown in Google Drive under `0 - Ai Brain/JNote`. See [docs/BRIEF.md](docs/BRIEF.md) for the full brief.
+A personal OneNote replacement: an installable web app (PC, phone, tablet, Windows desktop) that keeps every note as a
+Markdown file in Google Drive under `0 - Ai Brain/JNote`, so any other tool (or AI) can read them too.
+Live at https://jnote-omega.vercel.app. The brief is in [docs/BRIEF.md](docs/BRIEF.md), what's next in [docs/ROADMAP.md](docs/ROADMAP.md).
 
-**Status:** Phase 1 (core notebook) shipped. Live at https://jnote-omega.vercel.app
+(The repository, the Drive folder and some storage keys are still called JNote on purpose: renaming them would break existing notes.)
 
-What works: any number of top-level folders (Projects, Proposals, a Handbook…), folders inside folders to any depth, pages with subpages in any folder; a Markdown editor (headings, lists,
-to-dos, tables, links, code, quotes); every page saved as Markdown in Drive; full offline use with a local copy
-and automatic sync; edits made in Drive (e.g. by Claude) appear in the app; conflict copies instead of lost edits.
-
-Not yet (see docs/BRIEF.md for the phase it belongs to): images and file attachments in pages, drag-and-drop
-(use the ↑ ↓ ⇥ ⇤ buttons), moving pages between folders (drag onto a folder), canvas pages, `[[page links]]`, search, tags view,
-history, in-app recycle bin (deleted items go to the Drive bin), the OneNote import, AI features.
+## What it does
+- **Library**: notebooks, folders inside folders to any depth, pages with sub-pages; drag to reorder or move; bookmark colours; pinned, recent and smart lists.
+- **Pages**: a rich Markdown editor (headings, lists, to-dos, tables, links, code, pictures with resize/crop, attachments), or a free-form canvas page.
+- **Find**: the search box at the top finds any page, folder or text inside attachments (PDF, Office, pictures by OCR) in milliseconds; tags and to-dos views.
+- **Works offline**: a full copy lives on the device and syncs with Drive; edits made on two devices are merged, and a clash keeps both versions.
+- **Safety nets**: Undo/Redo, Undo after delete or move, a Bin, and page history from Drive's revisions.
+- **Capture**: browser bookmark, phone share menu, iPhone shortcut and a Gmail label all send things to the Inbox.
+- **Ask and AI**: ask questions about your notes, tidy or summarise a page; Claude only proposes changes, you accept them.
+- **Share and print**: a read-only Google Doc link to a page or folder; print or save as PDF.
+- **Import from OneNote**: see [docs/IMPORT-ONENOTE.md](docs/IMPORT-ONENOTE.md) and the checklist in [docs/MIGRATION.md](docs/MIGRATION.md).
+- **Settings** (More → Settings…): folder cards, tabs, clickable path, previous/next, three columns, smart lists.
 
 ## Develop
 ```bash
@@ -21,29 +26,27 @@ npm run dev                  # http://localhost:5173
 npm test
 npm run build
 ```
+Every push to `main` goes live on Vercel once `npm test` and `npm run build` pass. Server settings: [docs/SETUP-GOOGLE.md](docs/SETUP-GOOGLE.md) §6 (stay signed in) and [docs/SETUP-AI.md](docs/SETUP-AI.md).
 
-## Layout
-- `src/auth/google.ts`: Google sign-in (Google Identity Services, token model, full Drive scope)
-- `src/drive/client.ts`: minimal Drive v3 client
-- `src/drive/bootstrap.ts`: finds or creates `0 - Ai Brain/JNote` and its standard subfolders
-- `src/model/`: page and sidecar file formats, page ordering, tree and navigation logic (pure, unit-tested)
-- `src/store/`: local database (IndexedDB via Dexie) and `Repo`, the operations the UI performs
-- `src/sync/engine.ts`: pull (Drive changes feed) and push (local changes), conflict copies, background download
-- `src/ui/`: React UI (`Workspace`, `PageEditor`, `Toolbar`)
-- `src/test/fakeDrive.ts`: in-memory Drive used by the sync tests
-- `api/claude.ts`: the one server function (Claude proxy). `src/ai/`: the AI features
-- `docs/`: brief and setup guides
-
-## Importing from OneNote
-See `docs/IMPORT-ONENOTE.md`.
-
-## Using JNote
-- **Search** (Ctrl+K): all pages, tags, to-dos, and text inside attachments. **Tags** and open **to-dos** are summarised in the same panel.
-- **Bin**: deleted pages and sections are kept in `.jnote/trash` until you remove them.
-- **Page history** (clock button): Drive's saved versions, with restore and keep forever.
-- **Print** (printer buttons): print a page or section; choose "Save as PDF" in the print dialog for a PDF.
-- **Capture** (header button): bookmarklet, phone share sheet and Gmail label send things to the **Inbox**; use ⇄ to file a page elsewhere.
-- **Ask** (header button): ask questions about your notes; answers link the pages used, and Claude can propose edits or new pages for you to accept. Setup in `docs/SETUP-AI.md`.
-- **✨ on a page**: tidy up, summarise, pull out action items, suggest tags; you see the change before applying it.
-- **🔗 Share**: a read-only link to a snapshot of a page or section (a Google Doc in `.jnote/shared`), which you can withdraw. **Windows app**: see `docs/DESKTOP.md`.
-- **Canvas**: "Flow ⇄ Canvas" turns a page into free-placed text boxes you can drag and resize.
+## Where things are
+| Folder | What's in it |
+|---|---|
+| `src/ui/shell/` | The app frame: `App`, `Workspace` (the main screen), header search, settings, version label |
+| `src/ui/library/` | The left side: notebook tree, page list (three columns), folder cards, tabs, clickable path, move dialog |
+| `src/ui/editor/` | Writing: page editor, canvas pages, toolbar, Undo/Redo, tags, pictures |
+| `src/ui/panels/` | Panels that open over the page: Ask, AI, sync status, find, bin, history, import, capture, share |
+| `src/ui/common/` | Building blocks: menus, right-click menus, dialogs, toasts, loading placeholders |
+| `src/ui/styles.css` | All styling; colours are tokens at the top |
+| `src/model/` | File formats and pure logic (pages, sidecars, ordering, tree, canvas, pictures, colours), unit-tested |
+| `src/store/` | The local database (IndexedDB) and `Repo`, every change the UI can make |
+| `src/sync/` | Sync with Drive (pull, push, merging, conflict copies) |
+| `src/drive/` | The Drive client and first-run folder setup |
+| `src/auth/` | Google sign-in |
+| `src/search/` | The search index and reading text out of attachments |
+| `src/ai/` | Ask and the page AI tools |
+| `src/import/onenote/` | Turning a OneNote export into pages |
+| `src/capture/`, `src/export/` | Capture links; print and share |
+| `api/` | Vercel server functions: Claude proxy and the stay-signed-in flow |
+| `tools/` | OneNote exporter (Windows), Gmail capture script, icon maker |
+| `src-tauri/` | The Windows desktop app shell |
+| `docs/` | Brief, roadmap, setup guides, release checklist |

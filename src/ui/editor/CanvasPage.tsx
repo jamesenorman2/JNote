@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import type { Editor } from '@tiptap/react';
-import type { Workspace } from '../auth/session';
-import { cleanCrop, DEFAULT_W, estimateHeight, pictureMd, pictureOf, reconcile, splitBlocks, type Box, type Crop } from '../model/canvas';
-import { ContextMenu } from './ContextMenu';
-import type { MenuItem } from './Menu';
+import type { Workspace } from '../../auth/session';
+import { cleanCrop, DEFAULT_W, estimateHeight, pictureMd, pictureOf, reconcile, splitBlocks, type Box, type Crop } from '../../model/canvas';
+import { ContextMenu } from '../common/ContextMenu';
+import type { MenuItem } from '../common/Menu';
 import { editorExtensions } from './extensions';
 import { TagBar } from './TagBar';
 import { Toolbar } from './Toolbar';
 import { useAttachmentUi } from './useAttachmentUi';
-import { dialogs } from './dialogs';
+import { dialogs } from '../common/dialogs';
 
 interface Item {
   key: string;

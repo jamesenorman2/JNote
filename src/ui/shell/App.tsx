@@ -1,14 +1,14 @@
-import { friendlyError } from '../model/friendly';
+import { friendlyError } from '../../model/friendly';
 import { AppMark } from './AppMark';
-import { APP_NAME } from '../brand';
+import { APP_NAME } from '../../brand';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { config } from '../config';
-import { ensureJNoteRoot } from '../drive/bootstrap';
-import { closeWorkspace, createSession, openWorkspace, savedRootId, type Session, type Workspace } from '../auth/session';
+import { config } from '../../config';
+import { ensureJNoteRoot } from '../../drive/bootstrap';
+import { closeWorkspace, createSession, openWorkspace, savedRootId, type Session, type Workspace } from '../../auth/session';
 import { WorkspaceView } from './Workspace';
-import { CaptureView } from './CaptureView';
-import { parseCapture, type CaptureParams } from '../capture/clip';
-import { dialogs } from './dialogs';
+import { CaptureView } from '../panels/CaptureView';
+import { parseCapture, type CaptureParams } from '../../capture/clip';
+import { dialogs } from '../common/dialogs';
 
 const SIGNIN_PROBLEMS: Record<string, string> = {
   cancelled: 'Sign-in was cancelled.',

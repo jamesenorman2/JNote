@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { activeEditor } from './activeEditor';
 import { useEditorState, type Editor } from '@tiptap/react';
-import { dialogs } from './dialogs';
+import { dialogs } from '../common/dialogs';
 
 interface Btn {
   label: string;

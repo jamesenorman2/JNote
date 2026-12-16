@@ -1,4 +1,4 @@
-import { APP_NAME } from '../brand';
+import { APP_NAME } from '../../brand';
 /**
  * The app version, so it is always clear which build is running. Inside the app it sits next to the name in the
  * header (`inline`); on the other screens (sign-in, setup) it is pinned at the top centre.

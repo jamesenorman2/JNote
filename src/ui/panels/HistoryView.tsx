@@ -1,9 +1,9 @@
-import { friendlyError } from '../model/friendly';
+import { friendlyError } from '../../model/friendly';
 import { useCallback, useEffect, useState } from 'react';
-import { Skeleton } from './Skeleton';
-import type { Workspace } from '../auth/session';
-import type { Version } from '../store/history';
-import { dialogs } from './dialogs';
+import { Skeleton } from '../common/Skeleton';
+import type { Workspace } from '../../auth/session';
+import type { Version } from '../../store/history';
+import { dialogs } from '../common/dialogs';
 
 export function HistoryView({ ws, pageId, onClose }: { ws: Workspace; pageId: string; onClose: () => void }) {
   const [versions, setVersions] = useState<Version[]>();

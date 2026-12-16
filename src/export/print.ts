@@ -1,5 +1,5 @@
 import { Editor } from '@tiptap/core';
-import { editorExtensions } from '../ui/extensions';
+import { editorExtensions } from '../ui/editor/extensions';
 import { parseAttachmentPath } from '../model/attachments';
 
 export interface PrintablePage {

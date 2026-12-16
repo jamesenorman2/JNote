@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import type { Workspace } from '../auth/session';
-import { pagesBelow } from '../model/nav';
-import { folderChildren, pagesOf, type Index } from '../model/tree';
-import { cssColor } from '../model/colors';
-import { firstImage, shortDate, snippetOf } from '../model/overview';
-import type { NodeRec } from '../store/db';
-import { ContextMenu } from './ContextMenu';
-import type { MenuItem } from './Menu';
+import type { Workspace } from '../../auth/session';
+import { pagesBelow } from '../../model/nav';
+import { folderChildren, pagesOf, type Index } from '../../model/tree';
+import { cssColor } from '../../model/colors';
+import { firstImage, shortDate, snippetOf } from '../../model/overview';
+import type { NodeRec } from '../../store/db';
+import { ContextMenu } from '../common/ContextMenu';
+import type { MenuItem } from '../common/Menu';
 import { FolderIcon } from './Outline';
 import { useBodies } from './PageList';
 

@@ -1,11 +1,11 @@
-import { friendlyError } from '../model/friendly';
+import { friendlyError } from '../../model/friendly';
 import { useEffect, useRef, useState } from 'react';
 import type Anthropic from '@anthropic-ai/sdk';
-import type { Session, Workspace } from '../auth/session';
-import { askNotes, parseAnswer, type Proposal } from '../ai/agent';
-import { applyProposal } from '../ai/apply';
-import { makeSend } from '../ai/claude';
-import { loadNotes, type LocalNotes, type PageRef } from '../ai/notes';
+import type { Session, Workspace } from '../../auth/session';
+import { askNotes, parseAnswer, type Proposal } from '../../ai/agent';
+import { applyProposal } from '../../ai/apply';
+import { makeSend } from '../../ai/claude';
+import { loadNotes, type LocalNotes, type PageRef } from '../../ai/notes';
 import { DiffView } from './DiffView';
 
 interface Turn {

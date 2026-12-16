@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { Skeleton } from './Skeleton';
-import { friendlyError } from '../model/friendly';
+import { Skeleton } from '../common/Skeleton';
+import { friendlyError } from '../../model/friendly';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { Editor } from '@tiptap/react';
-import type { Workspace } from '../auth/session';
+import type { Workspace } from '../../auth/session';
 import { editorExtensions } from './extensions';
 import { Toolbar } from './Toolbar';
 import { TagBar } from './TagBar';
 import { CanvasPage } from './CanvasPage';
-import { parseBoxes } from '../model/canvas';
-import { dialogs } from './dialogs';
+import { parseBoxes } from '../../model/canvas';
+import { dialogs } from '../common/dialogs';
 
 export function PageEditor({ ws, pageId }: { ws: Workspace; pageId: string }) {
   // One query for both, so the page and its text always belong together (two separate queries can briefly show

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import type { SyncStatus } from '../sync/engine';
-import type { Workspace } from '../auth/session';
-import type { NodeRec } from '../store/db';
-import { useAction } from './useAction';
+import type { SyncStatus } from '../../sync/engine';
+import type { Workspace } from '../../auth/session';
+import type { NodeRec } from '../../store/db';
+import { useAction } from '../common/useAction';
 
 /** "just now", "4 min ago", "at 14:05", "on 3 Dec". */
 export function ago(t: number | undefined, now = Date.now()): string {

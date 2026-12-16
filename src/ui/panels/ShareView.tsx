@@ -1,9 +1,9 @@
-import { friendlyError } from '../model/friendly';
+import { friendlyError } from '../../model/friendly';
 import { useCallback, useEffect, useState } from 'react';
-import type { Workspace } from '../auth/session';
-import type { PrintablePage } from '../export/print';
-import type { ShareItem } from '../store/share';
-import { dialogs } from './dialogs';
+import type { Workspace } from '../../auth/session';
+import type { PrintablePage } from '../../export/print';
+import type { ShareItem } from '../../store/share';
+import { dialogs } from '../common/dialogs';
 
 export function ShareView({ ws, title, what, collect, onClose }: {
   ws: Workspace; title: string; what: 'page' | 'folder'; collect: () => Promise<{ pages: PrintablePage[]; missing: number }>; onClose: () => void;

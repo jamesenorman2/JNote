@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { Workspace } from '../auth/session';
-import type { DriveApi } from '../drive/client';
-import { openTodos, searchAttachmentsOnDrive, tagSummary, type RemoteHit, type SearchDoc } from '../search';
+import type { Workspace } from '../../auth/session';
+import type { DriveApi } from '../../drive/client';
+import { openTodos, searchAttachmentsOnDrive, tagSummary, type RemoteHit, type SearchDoc } from '../../search';
 
 type Tab = 'search' | 'tags' | 'todos';
 

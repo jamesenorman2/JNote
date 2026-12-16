@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { Workspace } from '../auth/session';
+import type { Workspace } from '../../auth/session';
 
 export interface Command {
   id: string;

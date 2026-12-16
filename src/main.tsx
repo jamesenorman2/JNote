@@ -1,12 +1,12 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
-import { App } from './ui/App';
-import { DialogHost } from './ui/DialogHost';
-import { ErrorBoundary } from './ui/ErrorBoundary';
-import { ToastHost } from './ui/ToastHost';
-import { Version } from './ui/Version';
-import { toasts } from './ui/toasts';
+import { App } from './ui/shell/App';
+import { DialogHost } from './ui/common/DialogHost';
+import { ErrorBoundary } from './ui/shell/ErrorBoundary';
+import { ToastHost } from './ui/common/ToastHost';
+import { Version } from './ui/shell/Version';
+import { toasts } from './ui/common/toasts';
 import { friendlyError } from './model/friendly';
 import './ui/styles.css';
 

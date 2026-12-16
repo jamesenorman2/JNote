@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { lineDiff, withContext } from '../ai/diff';
+import { lineDiff, withContext } from '../../ai/diff';
 
 /** Before/after comparison. Black and white only: added lines are bold with "+", removed lines struck through with "−". */
 export function DiffView({ before, after }: { before: string; after: string }) {

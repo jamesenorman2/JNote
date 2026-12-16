@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { APP_NAME } from '../brand';
-import { bookmarklet } from '../capture/clip';
-import gmailScript from '../../tools/capture/gmail-to-jnote.gs?raw';
+import { APP_NAME } from '../../brand';
+import { bookmarklet } from '../../capture/clip';
+import gmailScript from '../../../tools/capture/gmail-to-jnote.gs?raw';
 
 export function CaptureHelp({ onClose }: { onClose: () => void }) {
   const link = useRef<HTMLAnchorElement>(null);

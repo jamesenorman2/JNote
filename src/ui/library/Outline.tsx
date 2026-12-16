@@ -1,9 +1,9 @@
-import { cssColor } from '../model/colors';
+import { cssColor } from '../../model/colors';
 import { Fragment, useEffect, useRef, useState } from 'react';
-import type { OutlineRow } from '../model/nav';
-import type { NodeRec } from '../store/db';
-import { Menu, type MenuItem } from './Menu';
-import { ContextMenu } from './ContextMenu';
+import type { OutlineRow } from '../../model/nav';
+import type { NodeRec } from '../../store/db';
+import { Menu, type MenuItem } from '../common/Menu';
+import { ContextMenu } from '../common/ContextMenu';
 
 
 const Svg = ({ children }: { children: React.ReactNode }) => (

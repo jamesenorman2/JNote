@@ -1,8 +1,8 @@
-import { friendlyError } from '../model/friendly';
+import { friendlyError } from '../../model/friendly';
 import { useEffect, useMemo, useState } from 'react';
-import type { Session, Workspace } from '../auth/session';
-import { makeSend } from '../ai/claude';
-import { runTransform, type TransformKind, type TransformResult } from '../ai/transform';
+import type { Session, Workspace } from '../../auth/session';
+import { makeSend } from '../../ai/claude';
+import { runTransform, type TransformKind, type TransformResult } from '../../ai/transform';
 import { DiffView } from './DiffView';
 
 const LABEL: Record<TransformKind, string> = { tidy: 'Tidy up', summary: 'Summarise', actions: 'Action items', tags: 'Suggest tags' };

@@ -230,5 +230,5 @@ Tooling for the migration is built (backup switch, rate-limit retry, reconciliat
 
 ## Phase 7 notes (as built)
 - **Desktop:** `src-tauri/` is a Tauri 2 window pointing at the deployed web app, not a bundled copy, so it needs no separate sign-in or sync code. Installer built by the GitHub Action `.github/workflows/desktop.yml` (Windows runner, NSIS `.exe`, unsigned). Not compiled or run in the dev environment (no Windows/GTK there). See `docs/DESKTOP.md`.
-- **Sharing:** snapshot to a link-shared Google Doc in `.jnote/shared` (not a PDF or live view: Drive does not render HTML, and Docs conversion keeps tables, lists and pictures). Stop sharing withdraws and bins it. `src/store/share.ts`, `src/export/share.ts`, `src/ui/ShareView.tsx`. Verified against the fake Drive and an HTTP stub, not real Drive.
+- **Sharing:** snapshot to a link-shared Google Doc in `.jnote/shared` (not a PDF or live view: Drive does not render HTML, and Docs conversion keeps tables, lists and pictures). Stop sharing withdraws and bins it. `src/store/share.ts`, `src/export/share.ts`, `src/ui/panels/ShareView.tsx`. Verified against the fake Drive and an HTTP stub, not real Drive.
 

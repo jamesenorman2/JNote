@@ -1,9 +1,9 @@
-import { friendlyError } from '../model/friendly';
-import { APP_NAME } from '../brand';
+import { friendlyError } from '../../model/friendly';
+import { APP_NAME } from '../../brand';
 import { useRef, useState } from 'react';
-import type { Session, Workspace } from '../auth/session';
-import { originalLines, pickSpotCheck, verifyImport, verifyMarkdown, type PageCheck, type VerifyReport } from '../import/onenote/verify';
-import { dumpFromFiles, previewDump, reportMarkdown, runImport, type DumpSource, type ImportProgress, type ImportReport } from '../import/onenote/apply';
+import type { Session, Workspace } from '../../auth/session';
+import { originalLines, pickSpotCheck, verifyImport, verifyMarkdown, type PageCheck, type VerifyReport } from '../../import/onenote/verify';
+import { dumpFromFiles, previewDump, reportMarkdown, runImport, type DumpSource, type ImportProgress, type ImportReport } from '../../import/onenote/apply';
 
 type Preview = Awaited<ReturnType<typeof previewDump>>['notebooks'];
 

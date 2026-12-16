@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import type { Workspace } from '../auth/session';
-import { pagesOf, type Index, type PageRow } from '../model/tree';
-import { cssColor } from '../model/colors';
-import { shortDate, snippetOf } from '../model/overview';
-import type { NodeRec } from '../store/db';
-import { ContextMenu } from './ContextMenu';
-import type { MenuItem } from './Menu';
+import type { Workspace } from '../../auth/session';
+import { pagesOf, type Index, type PageRow } from '../../model/tree';
+import { cssColor } from '../../model/colors';
+import { shortDate, snippetOf } from '../../model/overview';
+import type { NodeRec } from '../../store/db';
+import { ContextMenu } from '../common/ContextMenu';
+import type { MenuItem } from '../common/Menu';
 
 export type ListSort = 'order' | 'edited' | 'name';
 const SORT_KEY = 'jnote.listSort';

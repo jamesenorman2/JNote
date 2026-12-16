@@ -1,9 +1,9 @@
-import { friendlyError } from '../model/friendly';
-import { AppMark } from './AppMark';
-import { APP_NAME } from '../brand';
+import { friendlyError } from '../../model/friendly';
+import { AppMark } from '../shell/AppMark';
+import { APP_NAME } from '../../brand';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { Workspace } from '../auth/session';
-import { clipToPage, type CaptureParams } from '../capture/clip';
+import type { Workspace } from '../../auth/session';
+import { clipToPage, type CaptureParams } from '../../capture/clip';
 
 /** Opened by the bookmarklet, the Android share sheet or an iOS Shortcut: saves the clip to the Inbox, then offers to close. */
 export function CaptureView({ ws, capture, onDone }: { ws: Workspace; capture: CaptureParams; onDone: () => void }) {

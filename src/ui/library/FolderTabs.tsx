@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { folderChildren, pagesOf, type Index } from '../model/tree';
-import { cssColor } from '../model/colors';
-import type { NodeRec } from '../store/db';
-import { ContextMenu } from './ContextMenu';
-import type { MenuItem } from './Menu';
+import { folderChildren, pagesOf, type Index } from '../../model/tree';
+import { cssColor } from '../../model/colors';
+import type { NodeRec } from '../../store/db';
+import { ContextMenu } from '../common/ContextMenu';
+import type { MenuItem } from '../common/Menu';
 import { FolderIcon } from './Outline';
 
 /**
