@@ -19,7 +19,6 @@ import { PageList } from '../library/PageList';
 import { SettingsPanel } from './SettingsPanel';
 import { UndoRedo } from '../editor/UndoRedo';
 import { useSettings } from './settings';
-import { hasOpenTodo, isSameDay, neighbour } from '../../model/overview';
 import { BOOKMARK_COLORS } from '../../model/colors';
 import { Outline } from '../library/Outline';
 import type { SyncStatus } from '../../sync/engine';
@@ -37,8 +36,11 @@ import { Menu, type MenuItem } from '../common/Menu';
 import { ContextMenu } from '../common/ContextMenu';
 import { dialogs } from '../common/dialogs';
 import { printPages, type PrintablePage } from '../../export/print';
-import { indexAttachments } from '../../search/indexer';
-import { prefetchDocuments } from '../../search/prefetch';
+import { QuickLists } from '../library/QuickLists';
+import { usePageStepping } from '../editor/usePageStepping';
+import { useBackButton } from './useBackButton';
+import { useBackgroundIndexing } from './useBackgroundIndexing';
+import { useSyncGuards } from './useSyncGuards';
 
 const NAV_KEY = 'jnote.nav2';
 
@@ -76,37 +78,7 @@ function useSyncStatus(ws: Workspace): SyncStatus {
 
 export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; session: Session; onSignOut: () => void }) {
   const status = useSyncStatus(ws);
-  useEffect(() => session.auth.preload(), [session]);
-  // A silent token refresh needs a popup, which the browser only allows from a click or key press:
-  // when sync is waiting for sign-in, the next interaction anywhere retries it, so no badge click is needed.
-  const needsAuth = status.state === 'auth';
-  // Warn before closing the tab while changes have not reached Drive yet (they are safe on this device, but not elsewhere).
-  useEffect(() => {
-    if (!status.pending) return;
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [status.pending]);
-  useEffect(() => {
-    // With the server sign-in, signing in again is a trip to Google's page: only from the "Sign in to sync" button, never a stray tap.
-    if (!needsAuth || session.auth.usesServer) return;
-    let tried = false;
-    const retry = () => {
-      if (tried) return;
-      tried = true;
-      // If Google's window fails or is closed, the next tap tries again (it used to give up until the app was reopened).
-      session.auth.signIn().then(() => ws.engine.sync()).catch(() => { tried = false; arm(); });
-    };
-    const arm = () => {
-      window.addEventListener('pointerdown', retry, { once: true, capture: true });
-      window.addEventListener('keydown', retry, { once: true, capture: true });
-    };
-    arm();
-    return () => {
-      window.removeEventListener('pointerdown', retry, true);
-      window.removeEventListener('keydown', retry, true);
-    };
-  }, [needsAuth, session, ws]);
+  useSyncGuards(ws, session, status);
   const nodes = useLiveQuery(() => ws.db.nodes.toArray(), [ws]);
   const [nav, setNav] = useState<Nav>(loadNav);
   const [importing, setImporting] = useState(false);
@@ -155,11 +127,6 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   const overlayRef = useRef(false);
   overlayRef.current = overlayOpen;
   const pageKey = r.page ? (r.page.meta?.id ?? r.page.id) : '';
-  const lastKey = useRef<string | null>(null);
-  const skipPop = useRef(false);
-  const ovPushed = useRef(false);
-  const ixRef = useRef(ix);
-  ixRef.current = ix;
   const closeAll = () => {
     setPalette(false); setFind(null); setAskOpen(false); setSyncOpen(false); setSettingsOpen(false); setShowBin(false); setImporting(false); setShowCapture(false);
     setSharing(null); setHistoryFor(null); setAiFor(null); setMoving(false);
@@ -167,78 +134,9 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   const closeAllRef = useRef(closeAll);
   closeAllRef.current = closeAll;
 
-  useEffect(() => {
-    if (!pageKey) return; // the page is briefly not found while data reloads: not a navigation
-    const entry = { jn: 1, page: pageKey };
-    // Already on the history entry for this page (we got here with Back/Forward): nothing to record.
-    if (lastKey.current !== null && history.state?.jn && !history.state.ov && history.state.page === pageKey) { lastKey.current = pageKey; return; }
-    if (lastKey.current === null) history.replaceState(entry, ''); // first page shown: this is the starting entry
-    else if (pageKey !== lastKey.current) {
-      if (ovPushed.current && history.state?.ov) { history.replaceState(entry, ''); ovPushed.current = false; } // a panel's entry becomes the page's
-      else history.pushState(entry, '');
-    }
-    lastKey.current = pageKey;
-  }, [pageKey]);
+  useBackButton({ pageKey, overlayOpen, closeAll, ix, setNav, setMobilePane });
 
-  useEffect(() => {
-    if (overlayOpen && !ovPushed.current) {
-      history.pushState({ jn: 1, ov: 1, page: lastKey.current ?? '' }, '');
-      ovPushed.current = true;
-    } else if (!overlayOpen && ovPushed.current) {
-      ovPushed.current = false;
-      if (history.state?.ov) { skipPop.current = true; history.back(); }
-    }
-  }, [overlayOpen]);
-
-  useEffect(() => {
-    const onPop = (e: PopStateEvent) => {
-      if (skipPop.current) { skipPop.current = false; return; }
-      if (overlayRef.current) { ovPushed.current = false; closeAllRef.current(); return; } // Back closes the open panel first
-      const target = (e.state as { page?: string } | null)?.page ?? '';
-      if (target === (lastKey.current ?? '')) return;
-      if (!target) {
-        setNav((n) => ({ ...n, page: undefined }));
-      } else {
-        const node = [...ixRef.current.byId.values()].find((n) => n.kind === 'page' && (n.meta?.id === target || n.id === target));
-        if (!node) return;
-        const path = pathTo(ixRef.current, node.id).slice(0, -1).map((x) => x.id);
-        setNav((n) => ({ open: [...new Set([...n.open, ...path])], folder: n.folder, page: node.id }));
-      }
-      setMobilePane(target ? 'editor' : 'pages');
-    };
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
-  }, []);
-
-  // Once the first sync has settled, quietly fetch the documents pages refer to (made on other devices), so search covers them too.
-  const settled = status.state === 'idle' && !status.loading;
-  const prefetched = useRef(false);
-  useEffect(() => {
-    if (!settled || prefetched.current) return;
-    let stop = false;
-    const run = async () => {
-      if (stop || !navigator.onLine) return;
-      try {
-        await prefetchDocuments(ws.db, ws.attachments, {
-          shouldStop: () => stop,
-          onProgress: (done, total) => ws.search.setBackground(done < total ? `Fetching attached documents for search: ${done} of ${total}` : undefined),
-        });
-        if (!stop) prefetched.current = true; // an interrupted run starts again the next time sync settles
-      } catch { /* try again next launch */ } finally {
-        ws.search.setBackground(undefined);
-      }
-    };
-    const t = setTimeout(() => void run(), 8000);
-    return () => { stop = true; clearTimeout(t); };
-  }, [ws, settled]);
-  // Quietly read the text of attachments on this device (PDF, Office, pictures) so search can find it.
-  const blobCount = useLiveQuery(() => ws.db.blobs.count(), [ws]);
-  useEffect(() => {
-    if (!blobCount) return;
-    let stop = false;
-    const t = setTimeout(() => void indexAttachments(ws.db, {}, undefined, () => stop).catch(() => {}), 4000);
-    return () => { stop = true; clearTimeout(t); };
-  }, [ws, blobCount]);
+  useBackgroundIndexing(ws, status);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && overlayRef.current && !document.querySelector('.dialog-backdrop, .menu-pop, .lightbox')) {
@@ -268,110 +166,10 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   /** The pages beside the selected one (its own folder), for ordering. */
   const pageRows = useMemo(() => pagesOf(ix, r.page && ix.byId.get(r.page.parentId)), [ix, r.page]);
   const selectedPageRow = pageRows.find((p) => p.node.id === r.page?.id);
-  // Previous / next page: the pages of the open page's folder, in library order (sub-pages included).
-  const prevPage = r.page ? neighbour(pageRows.map((p) => p.node), r.page.id, -1) : undefined;
-  const nextPage = r.page ? neighbour(pageRows.map((p) => p.node), r.page.id, 1) : undefined;
-  const stepRef = useRef<(d: 1 | -1) => boolean>(() => false);
-  stepRef.current = (d) => {
-    const to = prefs.pageStepping ? (d < 0 ? prevPage : nextPage) : undefined;
-    if (!to) return false;
-    setNav((n) => ({ open: n.open, folder: n.folder, page: to.id }));
-    return true;
-  };
-  // Phone: swipe left / right across the page for next / previous (not while selecting text or on canvas pages and pictures).
-  const swipe = useRef<{ x: number; y: number; t: number } | null>(null);
-  const onTouchStart = (e: React.TouchEvent) => {
-    const t = e.touches[0];
-    const el = e.target as HTMLElement;
-    swipe.current = e.touches.length === 1 && !el.closest('.canvas, img, .pic-frame, input, textarea, .ftabs, .bottombar') ? { x: t.clientX, y: t.clientY, t: Date.now() } : null;
-  };
-  const onTouchEnd = (e: React.TouchEvent) => {
-    const s0 = swipe.current;
-    swipe.current = null;
-    if (!s0 || window.innerWidth > 760) return;
-    const t = e.changedTouches[0];
-    const dx = t.clientX - s0.x, dy = t.clientY - s0.y;
-    if (Math.abs(dx) < 90 || Math.abs(dy) > 45 || Date.now() - s0.t > 600) return;
-    if (window.getSelection()?.toString()) return;
-    stepRef.current(dx < 0 ? 1 : -1);
-  };
+  const { prevPage, nextPage, stepRef, touch } = usePageStepping({ pageRows, page: r.page, enabled: prefs.pageStepping, setNav });
 
   const crumbs = r.page ? pathTo(ix, r.page.id).slice(0, -1).map((n) => n.name).join(' › ') : r.folder ? pathTo(ix, r.folder.id).map((n) => n.name).join(' › ') : '';
 
-  const pinned = useMemo(
-    () => [...ix.byId.values()].filter((n) => n.kind === 'page' && n.meta?.pinned === true).sort((a, b) => (a.meta?.title ?? a.name).localeCompare(b.meta?.title ?? b.name)),
-    [ix],
-  );
-  const [recentIds, setRecentIds] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem('jnote.recent') ?? '[]') as string[]; } catch { return []; }
-  });
-  // Pinned / Recent headings fold their lists away; remembered on this device.
-  const [folded, setFolded] = useState<Record<string, boolean | undefined>>(() => {
-    try { return JSON.parse(localStorage.getItem('jnote.quickFolded') ?? '{}') as Record<string, boolean>; } catch { return {}; }
-  });
-  const toggleFold = (k: string) => setFolded((f) => {
-    const next = { ...f, [k]: !f[k] };
-    localStorage.setItem('jnote.quickFolded', JSON.stringify(next));
-    return next;
-  });
-  const quickHead = (k: string, label: string, n: number) => (
-    <h3><button className="quick-head" aria-expanded={!folded[k]} onClick={() => toggleFold(k)}>
-      <span className="twisty" aria-hidden>{folded[k] ? '▸' : '▾'}</span>{label}{folded[k] ? <span className="count">{n}</span> : null}
-    </button></h3>
-  );
-  const currentMetaId = r.page?.meta?.id;
-  useEffect(() => {
-    if (!currentMetaId) return;
-    setRecentIds((ids) => {
-      const next = [currentMetaId, ...ids.filter((i) => i !== currentMetaId)].slice(0, 8);
-      localStorage.setItem('jnote.recent', JSON.stringify(next));
-      return next;
-    });
-  }, [currentMetaId]);
-  const recent = useMemo(() => {
-    const byMeta = new Map<string, NodeRec>();
-    for (const n of ix.byId.values()) if (n.kind === 'page' && n.meta?.id) byMeta.set(n.meta.id, n);
-    return recentIds.map((m) => byMeta.get(m)).filter((n): n is NodeRec => !!n && n.id !== r.page?.id).slice(0, 5);
-  }, [ix, recentIds, r.page?.id]);
-  // Smart lists (Settings): worked out from what is on this device, so they also work offline.
-  const editedToday = useMemo(() => {
-    if (!prefs.smartLists) return [];
-    return [...ix.byId.values()]
-      .filter((n) => n.kind === 'page' && isSameDay(n.meta?.modified))
-      .sort((a, b) => (b.meta?.modified ?? '').localeCompare(a.meta?.modified ?? ''));
-  }, [ix, prefs.smartLists]);
-  const inbox = useMemo(() => {
-    const box = prefs.smartLists ? r.top.find((t) => t.name.toLowerCase() === 'inbox') : undefined;
-    return box ? { folder: box, pages: pagesBelow(ix, box).map((p) => p.node) } : undefined;
-  }, [ix, r.top, prefs.smartLists]);
-  const [todoIds, setTodoIds] = useState<string[]>([]);
-  useEffect(() => {
-    if (!prefs.smartLists) return;
-    let stop = false;
-    // Reading every page is not free: wait for typing to pause, then look for unticked boxes.
-    const t = setTimeout(() => {
-      const found: string[] = [];
-      void ws.db.bodies.each((b) => { if (hasOpenTodo(b.body)) found.push(b.id); }).then(() => { if (!stop) setTodoIds(found); }).catch(() => {});
-    }, 1500);
-    return () => { stop = true; clearTimeout(t); };
-  }, [ws, nodes, prefs.smartLists]);
-  const todoPages = useMemo(
-    () => todoIds.map((id) => ix.byId.get(id)).filter((n): n is NodeRec => !!n && n.kind === 'page')
-      .sort((a, b) => (b.meta?.modified ?? '').localeCompare(a.meta?.modified ?? '')),
-    [ix, todoIds],
-  );
-  const SMART_MAX = 6;
-  const smartList = (k: string, label: string, list: NodeRec[], more?: { label: string; run: () => void }) => list.length > 0 && (
-    <>
-      {quickHead(k, label, list.length)}
-      {!folded[k] && list.slice(0, SMART_MAX).map((n) => (
-        <button key={n.id} className={`page-row${n.id === r.page?.id ? ' active' : ''}`} onClick={() => void openPage(n.id)} title={n.meta?.title ?? n.name}>
-          <span className="name">{n.meta?.title ?? n.name}</span>
-        </button>
-      ))}
-      {!folded[k] && list.length > SMART_MAX && more && <button className="page-row more" onClick={more.run}>{more.label}</button>}
-    </>
-  );
   const allFolderIds = useMemo(() => [...ix.byId.values()].filter((n) => n.kind === 'folder' && n.name !== '.jnote' && n.name !== '_attachments').map((n) => n.id), [ix]);
 
   // New notebook / folder: an empty row appears in the tree with the cursor in it (no popup).
@@ -584,6 +382,9 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
           : [{ label: 'Promote (move up a level)', onClick: () => void ws.repo.promoteFolder(node.id).then((ok) => ok && toasts.ok('Moved up a level')) }]),
         { label: 'Demote (put inside the folder above)', onClick: () => void ws.repo.demoteFolder(node.id).then((ok) => { if (ok) toasts.ok('Moved inside the folder above'); else toasts.ok('Nothing above to move into') }) },
         'sep',
+        { label: nb ? 'Print notebook or save as PDF' : 'Print folder or save as PDF', onClick: () => void print(node) },
+        { label: nb ? 'Share notebook as a link' : 'Share folder as a link', onClick: () => setSharing({ folder: node }) },
+        'sep',
         { label: nb ? 'Delete notebook…' : 'Delete folder', danger: true, onClick: () => void remove(node.id, nb ? 'notebook' : 'folder', node.name) },
       ];
     }
@@ -759,29 +560,8 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
               { label: 'Collapse all', onClick: () => setNav({ open: [], folder: r.picked?.id, page: r.page?.id }) },
               { label: 'Expand all', onClick: () => setNav({ open: allFolderIds, folder: r.picked?.id, page: r.page?.id }) },
             ]} onClose={() => setBgMenu(undefined)} />}
-            {(pinned.length > 0 || recent.length > 0 || editedToday.length > 0 || todoPages.length > 0 || (inbox?.pages.length ?? 0) > 0) && (
-              <div className="quick">
-                {pinned.length > 0 && quickHead('pinned', 'Pinned', pinned.length)}
-                {!folded.pinned && pinned.map((n) => (
-                  <button key={n.id} className={`page-row${n.id === r.page?.id ? ' active' : ''}`} onClick={() => void openPage(n.id)} title={n.meta?.title ?? n.name}>
-                    <span className="name">{n.meta?.title ?? n.name}</span>
-                  </button>
-                ))}
-                {recent.length > 0 && quickHead('recent', 'Recent', recent.length)}
-                {!folded.recent && recent.map((n) => (
-                  <button key={n.id} className="page-row" onClick={() => void openPage(n.id)} title={n.meta?.title ?? n.name}>
-                    <span className="name">{n.meta?.title ?? n.name}</span>
-                  </button>
-                ))}
-                {prefs.smartLists && (
-                  <>
-                    {smartList('today', 'Edited today', editedToday, { label: `All ${editedToday.length}: search by date…`, run: () => setFind({ tab: 'search' }) })}
-                    {smartList('todos', 'Open to-dos', todoPages, { label: `All ${todoPages.length} pages with to-dos…`, run: () => setFind({ tab: 'todos' }) })}
-                    {inbox && smartList('inbox', 'Inbox to sort', inbox.pages, { label: `All ${inbox.pages.length} in the Inbox…`, run: () => openFolder(inbox.folder.id) })}
-                  </>
-                )}
-              </div>
-            )}
+            <QuickLists ws={ws} ix={ix} top={r.top} page={r.page} smartLists={prefs.smartLists}
+              onOpenPage={(id) => void openPage(id)} onShowAll={(tab) => setFind({ tab })} onOpenFolder={openFolder} />
             <div className="lib-head">
               <h3>Notebooks</h3>
               <button className="ghost small plus" aria-label="New notebook" title="New notebook" onClick={() => addTopFolder()}>＋</button>
@@ -803,8 +583,6 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
                 addFolder: (parent) => addFolder(parent),
                 rename: (folder) => rename(folder.id),
                 remove: (folder) => void remove(folder.id, 'folder', folder.name),
-                print: (folder) => void print(folder),
-                share: (folder) => setSharing({ folder }),
                 moveInto: (pageId, folder) => void movePageTo(pageId, folder.id).catch((err: Error) => toasts.error(friendlyError(err))),
                 placeNotebook: (id, target, pos) => void ws.repo.placeNotebook(id, target.id, pos).catch((err: Error) => toasts.error(friendlyError(err))),
                 place: (pageId, target, pos) =>
@@ -821,7 +599,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
           {threeCols && (
             <PageList ws={ws} ix={ix} folder={r.folder} pageId={r.page?.id} onOpenPage={openPageTab} onAddPage={() => void addPage()} menuFor={menuFor} />
           )}
-          <main className="editor" onTouchStart={prefs.pageStepping ? onTouchStart : undefined} onTouchEnd={prefs.pageStepping ? onTouchEnd : undefined}>
+          <main className="editor" {...touch}>
             <div className="pagebar">
               <button className="back" onClick={() => setMobilePane('pages')}>‹ Library</button>
               {prefs.pathMenus

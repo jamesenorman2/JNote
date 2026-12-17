@@ -14,7 +14,7 @@ export function CaptureHelp({ onClose }: { onClose: () => void }) {
         <h2>Capture into the Inbox</h2>
         <button className="ghost" onClick={onClose}>Close</button>
       </header>
-      <p className="muted">Everything captured lands in the <strong>Inbox</strong> notebook. Open a page there and use ⇄ to file it in a section.</p>
+      <p className="muted">Everything captured lands in the <strong>Inbox</strong> notebook. Open a page there and use Page → Move to… (or drag it in the library) to file it in a folder.</p>
 
       <h3>Web pages on your PC</h3>
       <p>Drag this to your bookmarks bar, then click it on any page (select text first to include it):</p>

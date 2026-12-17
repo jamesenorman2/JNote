@@ -1,6 +1,11 @@
 # JNote — Project Brief
 
-**Status:** Draft v1 for review · **Date:** 3 Dec 2026 · **Owner:** James
+**Status:** Original brief (kept as a record) · **Date:** 3 Dec 2026 · **Owner:** James
+
+> **Reading this later?** This is the plan the app was built from, kept for its reasoning (goals, decisions, risks).
+> The app has moved on since: it is now called **Noted.**, the library is one tree of notebooks and folders
+> (no section tabs), and folder details live in `.jnote/folders` (section 5 below is up to date on that).
+> For how it works today see `README.md` (where things are) and `CLAUDE.md` (how each part works).
 
 JNote is a personal replacement for Microsoft OneNote. It runs in the browser on a PC, phone and tablet, works offline, and keeps every note as a readable Markdown file in Google Drive under `0 - Ai Brain/JNote`. Claude and other tools can therefore read and edit the notes directly. It will replace OneNote in a single, verified move.
 
@@ -130,7 +135,7 @@ layout: flow          # or: canvas
 ## 7. v1 features
 
 **Core**
-- Notebook list, section group tree, coloured section tabs, page list with subpage indents. Drag to reorder and move.
+- Notebook list, section group tree, coloured section tabs, page list with subpage indents. Drag to reorder and move. *(As built: one library tree of notebooks and folders, with optional folder tabs and colours.)*
 - Flow editor: headings, lists, checkboxes, tables, images (paste and drop), file attachments, links, code, highlights, and links between pages (`[[Page]]`).
 - Optional canvas per page, switched per page.
 - Full offline use, with a sync status indicator.
@@ -227,7 +232,7 @@ Tooling for the migration is built (backup switch, rate-limit retry, reconciliat
 - **The agent loop runs in the browser** against the local database (`src/ai/agent.ts`), so it works on unsynced pages and the server holds no notes. Tools: `search_notes` (the same MiniSearch index as Find, including attachment text), `read_page`, `list_sections`, `propose_edit`, `propose_new_page`.
 - **Citations are checked:** Claude cites pages as `[title](jnote:<page id>)`. Only pages the tools actually returned in that conversation become links; any other citation is shown as plain text.
 - **AI never writes by itself.** Edits and new pages are proposals shown as a before/after diff; Accept writes them as ordinary edits (so Drive history can undo them). An edit is refused if the page changed after it was proposed.
-- **Page AI (✨):** tidy up, summarise (a `## Summary` section at the top), action items (a `## Action items` task list at the bottom), suggest tags. Each shows a diff or tag change to apply or discard. Canvas pages only get tag suggestions.
+- **Page AI (AI button in the page bar):** tidy up, summarise (a `## Summary` section at the top), action items (a `## Action items` task list at the bottom), suggest tags. Each shows a diff or tag change to apply or discard. Canvas pages only get tag suggestions.
 - Not built: streaming answers (each model call waits for the whole reply, limit 60 s), server-side refusal fallbacks (a refusal is reported as such), embeddings (search is keyword plus Drive full text), and AI on the phone-share Capture flow.
 
 ## Phase 7 notes (as built)

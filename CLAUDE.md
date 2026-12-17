@@ -3,6 +3,8 @@
 - Brief: `docs/BRIEF.md` (scope, storage layout, phases). Google setup: `docs/SETUP-GOOGLE.md`.
 - Stack: React + TypeScript + Vite installable web app; Drive v3 via `src/drive/client.ts`.
 - UI code is grouped in `src/ui/{shell,library,editor,panels,common}/` (see the table in README.md); `src/ui/styles.css` stays at the top. Put new UI files in the matching folder.
+- `Workspace.tsx` keeps state and layout; side jobs are hooks beside it: `useSyncGuards` (preload, unsaved-changes warning, tap-to-retry sign-in), `useBackButton`,
+  `useBackgroundIndexing` (shell/), `usePageStepping` (editor/); Pinned/Recent/smart lists are `library/QuickLists.tsx`. Add new side jobs as hooks, not inline effects.
 - Drive location: `My Drive/0 - Ai Brain/JNote` (configurable via `VITE_JNOTE_*` env vars).
 
 ## Workflow (agreed with James)
@@ -75,7 +77,7 @@
 
 ## UX pass (after phase 7)
 - Header: Search, Ask + a labelled **More** menu (`src/ui/common/Menu.tsx`); phone header stays on one row and menus become full-width sheets.
-- Page actions live in a bar above the editor (AI, Share, Page menu); section actions in the tab bar's Section menu. No icon-only or coloured-emoji controls (labelled text buttons); the one exception is the "⋯" actions button on folder rows in the library.
+- Page actions live in a bar above the editor (AI, Share, Page menu); folder actions are in the library's right-click / ⋯ menu. No icon-only or coloured-emoji controls (labelled text buttons); the one exception is the "⋯" actions button on folder rows in the library.
 - New pages focus and select the title; empty notebook/section states have a primary button; the first real notebook opens by default (not Inbox).
 - No native `prompt()`/`confirm()`/`alert()`: use `dialogs.ask/confirm/notify` (`src/ui/common/dialogs.ts`, rendered by `DialogHost` in `main.tsx`).
 - Drag and drop (desktop mouse): drag a page row to reorder (`Repo.placePage`, `moveTo` in `model/order.ts`), or onto a section tab to move it. The Page menu does the same on touch screens.
@@ -238,4 +240,5 @@
   so notebook folders in Drive hold only pages, sub-folders and `_attachments`, and details survive renames/moves/Bin restores. `SyncEngine.metaDirId()` finds/creates it (kv `metaDirId`).
 - Migration: old in-folder `_notebook/_group/_section.json` ("legacy") are read, copied to `.jnote/folders` on the next push, then trashed (`NodeRec.legacySidecarId`, `sidecarHome: 'meta'`).
   Once a folder is `meta`, a legacy file (an older app version) is only removed, never applied. Crawls apply `.jnote/folders` before legacy files. `_attachments` deliberately stays next to pages (portable relative links).
+- Code: `src/sync/folderDetails.ts` (`FolderDetails`: find/create the dir, apply a downloaded file, push/migrate/trash legacy); `SyncEngine` holds one as `details`.
 - Tests: `FakeDrive.sidecarOf(root, folderId)`; engine.test "folder details move to .jnote/folders".

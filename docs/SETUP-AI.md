@@ -22,7 +22,7 @@ variables exist the function answers "not configured" and nothing is sent to Cla
 
 ## 3. Try it
 Open https://jnote-omega.vercel.app, press **Ask**, and ask something your notes can answer. Every answer links
-the pages it used. On a page, the ✨ button offers Tidy up, Summarise, Action items and Suggest tags.
+the pages it used. On a page, the **AI** button in the page bar offers Tidy up, Summarise, Action items and Suggest tags.
 
 ## What is sent where
 - Each question sends your question plus whichever pages Claude chooses to read (their text) to Anthropic via the function. Nothing is stored by JNote on the server.

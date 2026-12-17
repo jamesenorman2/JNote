@@ -31,7 +31,7 @@ Every push to `main` goes live on Vercel once `npm test` and `npm run build` pas
 ## Where things are
 | Folder | What's in it |
 |---|---|
-| `src/ui/shell/` | The app frame: `App`, `Workspace` (the main screen), header search, settings, version label |
+| `src/ui/shell/` | The app frame: `App`, `Workspace` (the main screen) and its helper hooks (`use…`), header search, settings, version label |
 | `src/ui/library/` | The left side: notebook tree, page list (three columns), folder cards, tabs, clickable path, move dialog |
 | `src/ui/editor/` | Writing: page editor, canvas pages, toolbar, Undo/Redo, tags, pictures |
 | `src/ui/panels/` | Panels that open over the page: Ask, AI, sync status, find, bin, history, import, capture, share |
@@ -39,7 +39,7 @@ Every push to `main` goes live on Vercel once `npm test` and `npm run build` pas
 | `src/ui/styles.css` | All styling; colours are tokens at the top |
 | `src/model/` | File formats and pure logic (pages, sidecars, ordering, tree, canvas, pictures, colours), unit-tested |
 | `src/store/` | The local database (IndexedDB) and `Repo`, every change the UI can make |
-| `src/sync/` | Sync with Drive (pull, push, merging, conflict copies) |
+| `src/sync/` | Sync with Drive: `engine.ts` (pull, push, conflict copies), `merge.ts`, `folderDetails.ts` (folder colours/order in `.jnote/folders`) |
 | `src/drive/` | The Drive client and first-run folder setup |
 | `src/auth/` | Google sign-in |
 | `src/search/` | The search index and reading text out of attachments |

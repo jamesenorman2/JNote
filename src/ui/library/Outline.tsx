@@ -26,8 +26,6 @@ export interface OutlineActions {
   addFolder: (parent: NodeRec) => void;
   rename: (folder: NodeRec) => void;
   remove: (folder: NodeRec) => void;
-  print: (folder: NodeRec) => void;
-  share: (folder: NodeRec) => void;
   /** Drop a dragged page onto a folder (move it in). */
   moveInto: (pageId: string, folder: NodeRec) => void;
   /** Drop a dragged page before/after another page (reorder, or move into that page's folder). */

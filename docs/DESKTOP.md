@@ -18,7 +18,7 @@ Things to know:
 - Not built or run in the development environment; the first run on a real PC is the test.
 
 ## View-only sharing
-Header of a page (🔗) or section tab (🔗 Section) → **Create share link**.
+On a page, **Share** in the page bar; for a whole folder, right-click it (or its ⋯ button) → **Share**. Then **Create share link**.
 - JNote makes a snapshot (pictures embedded) as a Google Doc in `.jnote/shared` and turns on "anyone with the link can view".
 - The copy never changes when your notes change. Share again for a newer one. Links inside JNote (to other pages or attachments) become plain text.
 - **Stop sharing** (same screen, listed under "Shared copies") turns the link off and bins the copy.
