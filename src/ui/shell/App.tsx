@@ -13,7 +13,7 @@ import { dialogs } from '../common/dialogs';
 const SIGNIN_PROBLEMS: Record<string, string> = {
   cancelled: 'Sign-in was cancelled.',
   expired: 'That sign-in took too long or was opened twice. Please try again.',
-  failed: 'Google did not accept the sign-in. Please try again.',
+  failed: 'Google did not accept the sign-in. Please try again: this time it uses a pop-up window.',
   'no-refresh': `Google did not give ${APP_NAME} lasting access. Remove ${APP_NAME} under myaccount.google.com → Security → Third-party access, then sign in again.`,
   'wrong-account': 'That Google account is not allowed to use this app.',
 };
@@ -55,7 +55,10 @@ function Connected({ clientId }: { clientId: string }) {
     if (returned === 'ok') {
       if (ws) void ws.engine.sync();
       else void connect();
-    } else setState({ busy: false, error: SIGNIN_PROBLEMS[returned] ?? 'Google sign-in did not finish. Please try again.' });
+      return;
+    }
+    if (returned === 'failed') session.auth.noteServerFailed();
+    setState({ busy: false, error: SIGNIN_PROBLEMS[returned] ?? 'Google sign-in did not finish. Please try again.' });
   }, [returned]);
 
   useEffect(() => () => { wsRef.current?.engine.stop(); wsRef.current?.search.stop(); }, []);

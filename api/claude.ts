@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
-import { googleEmail, handleClaude, type ProxyEnv } from './_proxy';
+import { googleEmail, handleClaude, type ProxyEnv } from './_proxy.js';
 
 export async function POST(request: Request): Promise<Response> {
   const env = process.env as ProxyEnv;

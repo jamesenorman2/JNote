@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { callback, configured, GoogleRefused, googleDeps, logout, seal, start, token, unseal, type AuthDeps } from './_auth';
+import { callback, configured, GoogleRefused, googleDeps, logout, seal, start, token, unseal, type AuthDeps } from './_auth.js';
 
 const env = { VITE_GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'sec', JNOTE_SESSION_SECRET: 'a-long-session-secret-0123456789', ALLOWED_EMAIL: 'Me@Example.com' };
 const deps = (over: Partial<AuthDeps> = {}): AuthDeps => ({

@@ -13,6 +13,9 @@ const TOKEN_KEY = 'jnote.token';
 const SIGN_IN_TIMEOUT_MS = 90_000;
 /** '1' once /api/auth answered as set up (signed in or not), '0' when it is not there (popup sign-in only). */
 const SERVER_KEY = 'jnote.authServer';
+/** When the server sign-in last came back as failed (e.g. an out-of-date client secret): use the popup for a while. */
+const SERVER_FAILED_KEY = 'jnote.authServerFailed';
+const SERVER_FAILED_MS = 60 * 60_000;
 
 /** What the server sign-in (api/_auth.ts) said: a token, "sign in first", or not available at all. */
 type ServerAnswer = { token: string; expiresIn: number } | 'signin' | 'unavailable';
@@ -84,6 +87,15 @@ export class GoogleAuth {
   get usesServer(): boolean | null {
     const v = localStorage.getItem(SERVER_KEY);
     return v === null ? null : v === '1';
+  }
+
+  /** Google's page came back but our server could not finish: the next sign-ins use the popup instead of looping. */
+  noteServerFailed(): void {
+    localStorage.setItem(SERVER_FAILED_KEY, String(Date.now()));
+  }
+  private get serverFailedLately(): boolean {
+    const age = Date.now() - Number(localStorage.getItem(SERVER_FAILED_KEY) ?? 0);
+    return age >= 0 && age < SERVER_FAILED_MS;
   }
 
   private keep(token: string, expiresInSec: number): string {
@@ -183,7 +195,7 @@ export class GoogleAuth {
   async signIn(): Promise<string> {
     const answer = await this.fromServer().catch(() => 'unavailable' as const);
     if (typeof answer === 'object') return this.keep(answer.token, answer.expiresIn);
-    if (answer === 'signin') {
+    if (answer === 'signin' && !this.serverFailedLately) {
       this.redirectToGoogle();
       return new Promise<string>(() => {});
     }

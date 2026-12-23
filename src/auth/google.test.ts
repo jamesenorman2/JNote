@@ -82,6 +82,20 @@ describe('GoogleAuth token persistence', () => {
       void auth.signIn();
       await vi.waitFor(() => expect(go).toHaveBeenCalled());
     });
+    it('uses the popup, not the same page again, after the server sign-in failed', async () => {
+      vi.stubGlobal('fetch', answer(401, { error: 'signin' }));
+      (window as unknown as { google: unknown }).google = {
+        accounts: { oauth2: { initTokenClient: (c: { callback: (r: { access_token: string; expires_in: number }) => void }) => ({ requestAccessToken: () => c.callback({ access_token: 'pop', expires_in: 3600 }) }), revoke: () => {} } },
+      };
+      const auth = new GoogleAuth('id');
+      const go = vi.spyOn(auth, 'redirectToGoogle').mockImplementation(() => {});
+      auth.noteServerFailed();
+      expect(await auth.signIn()).toBe('pop');
+      expect(go).not.toHaveBeenCalled();
+      localStorage.setItem('jnote.authServerFailed', String(Date.now() - 2 * 60 * 60_000)); // an hour later the page is tried again
+      void auth.signIn();
+      await vi.waitFor(() => expect(go).toHaveBeenCalled());
+    });
     it('remembers when the server is not set up and uses the popup from then on', async () => {
       const f = answer(404, { error: 'not-configured' });
       vi.stubGlobal('fetch', f);

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type Anthropic from '@anthropic-ai/sdk';
-import { googleEmail, handleClaude, validateRequest, type ProxyDeps } from './_proxy';
+import { googleEmail, handleClaude, validateRequest, type ProxyDeps } from './_proxy.js';
 
 const env = { ANTHROPIC_API_KEY: 'k', ALLOWED_EMAIL: 'Me@Example.com' };
 const reply = { id: 'm1', type: 'message', role: 'assistant', content: [{ type: 'text', text: 'hi' }], stop_reason: 'end_turn' } as unknown as Anthropic.Message;

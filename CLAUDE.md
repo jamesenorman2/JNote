@@ -101,6 +101,9 @@
   `signIn()` then goes to `/api/auth/start` (full page); `App` handles the return `/?signin=ok|cancelled|expired|wrong-account|…`. In server mode a stray tap
   never starts sign-in (only the "Sign in to sync" badge). Needs Vercel env `GOOGLE_CLIENT_SECRET`, `JNOTE_SESSION_SECRET` (James sets them; never in chat/repo),
   the redirect URI `…/api/auth/callback` in Google Cloud and the OAuth app "In production" (Testing = 7-day refresh tokens). Steps: `docs/SETUP-GOOGLE.md` §6. Tests: `api/auth.test.ts`.
+- Relative imports inside `api/` must end in `.js` (`'../_auth.js'`): Vercel runs those files with plain Node, which otherwise can't find them (every `/api/auth/*` call
+  crashed until this was fixed; tests and the build don't notice). `api/imports.test.ts` checks it.
+- If the server sign-in comes back `failed` (e.g. `GOOGLE_CLIENT_SECRET` in Vercel no longer matches Google), the app uses the popup for the next hour (`noteServerFailed`).
 
 ## Screen sizes (1080p to 4K)
 - Sizes are in `rem`; text is 15px, 16px from 1800px wide, and is **not** scaled further for 1440p/4K (James: "we don't need to make the words bigger"). Don't add `px` sizes for layout or type.
