@@ -6,6 +6,7 @@ import {
   type DriveChange,
   type DriveFile,
 } from '../drive/client';
+import { reattach } from '../store/strays';
 import { isLocalId, localId, ulid } from '../lib/id';
 import { ATTACHMENTS_DIR } from '../model/attachments';
 import { APP_DIR, TRASH_DIR, trashProps } from '../model/bin';
@@ -138,6 +139,11 @@ export class SyncEngine {
     const run = this.chain.then(fn, fn);
     this.chain = run.catch(() => undefined);
     return run;
+  }
+
+  /** Run something with syncing held off until it is done (a large rearrangement, so ids don't change underneath it). */
+  exclusive<T>(fn: () => Promise<T>): Promise<T> {
+    return this.enqueue(fn);
   }
 
   /** One full cycle: pull changes from Drive, push local changes, then download any pages still missing. */
@@ -561,6 +567,8 @@ export class SyncEngine {
   // ---- push -----------------------------------------------------------------------------
 
   private async push(): Promise<void> {
+    await reattach(this.db);
+    await this.flushAttachmentMoves();
     await this.pushFolders();
     await this.details.push();
     await this.pushPageUpdates();
@@ -636,8 +644,10 @@ export class SyncEngine {
       from = remote.parents?.[0];
       f = await this.drive.updateTextFile(n.id, content);
       if (from && from !== n.parentId) {
+        // Noted down first: if the connection drops between the two moves, the files still follow next time.
+        await this.noteAttachmentMove(n.meta?.id, from, n.parentId);
         f = await this.drive.move(n.id, from, n.parentId);
-        await this.moveAttachments(n.meta?.id, from, n.parentId);
+        await this.flushAttachmentMoves(n.meta?.id);
       }
       if (n.name !== n.remoteName) f = await this.drive.rename(n.id, `${n.name}.md`);
     }
@@ -651,14 +661,44 @@ export class SyncEngine {
     if (plain && before) await this.checkOverwrite(n.id, before, content, Number(f.version) - Number(n.remoteVersion));
   }
 
-  /** A moved page takes its `_attachments/<page id>` folder along to the new section. */
-  private async moveAttachments(pageMetaId: string | undefined, fromId: string, toId: string): Promise<void> {
+  private async noteAttachmentMove(pageMetaId: string | undefined, from: string, to: string): Promise<void> {
     if (!pageMetaId) return;
+    await this.db.transaction('rw', this.db.kv, async () => {
+      const all = (await this.db.getKv<Record<string, { from: string[]; to: string }>>('attachmentMoves')) ?? {};
+      all[pageMetaId] = { from: [...new Set([...(all[pageMetaId]?.from ?? []), from])], to };
+      await this.db.setKv('attachmentMoves', all);
+    });
+  }
+
+  /** A moved page takes its `_attachments/<page id>` folder along to the new section. */
+  private async flushAttachmentMoves(only?: string): Promise<void> {
+    const all = (await this.db.getKv<Record<string, { from: string[]; to: string }>>('attachmentMoves')) ?? {};
+    for (const [pageMetaId, m] of Object.entries(all)) {
+      if (only && only !== pageMetaId) continue;
+      for (const from of m.from) if (from !== m.to) await this.moveAttachments(pageMetaId, from, m.to);
+      await this.db.transaction('rw', this.db.kv, async () => {
+        const cur = (await this.db.getKv<typeof all>('attachmentMoves')) ?? {};
+        delete cur[pageMetaId];
+        await this.db.setKv('attachmentMoves', cur);
+      });
+    }
+  }
+
+  private async moveAttachments(pageMetaId: string, fromId: string, toId: string): Promise<void> {
     const oldDir = await this.drive.findFolder(fromId, ATTACHMENTS_DIR);
     const pageDir = oldDir && (await this.drive.findFolder(oldDir.id, pageMetaId));
     if (!oldDir || !pageDir) return;
-    const newDir = (await this.drive.findFolder(toId, ATTACHMENTS_DIR)) ?? (await this.drive.createFolder(toId, ATTACHMENTS_DIR));
-    await this.drive.move(pageDir.id, oldDir.id, newDir.id);
+    await this.drive.move(pageDir.id, oldDir.id, await this.attachmentsDir(toId));
+  }
+
+  private readonly makingDir = new Map<string, Promise<string>>();
+  /** A folder's `_attachments` folder, made if needed. Pages moving in side by side share one, never make two. */
+  private attachmentsDir(folderId: string): Promise<string> {
+    const busy = this.makingDir.get(folderId);
+    if (busy) return busy;
+    const p = (async () => ((await this.drive.findFolder(folderId, ATTACHMENTS_DIR)) ?? (await this.drive.createFolder(folderId, ATTACHMENTS_DIR))).id)().finally(() => this.makingDir.delete(folderId));
+    this.makingDir.set(folderId, p);
+    return p;
   }
 
   private async pushPageCreates(): Promise<void> {
@@ -694,8 +734,7 @@ export class SyncEngine {
     for (const pageId of byPage.keys()) {
       const page = pageById.get(pageId);
       if (!page || page.dirty === 'trash' || isLocalId(page.parentId) || attachmentsDir.has(page.parentId)) continue;
-      const dir = (await this.drive.findFolder(page.parentId, ATTACHMENTS_DIR)) ?? (await this.drive.createFolder(page.parentId, ATTACHMENTS_DIR));
-      attachmentsDir.set(page.parentId, dir.id);
+      attachmentsDir.set(page.parentId, await this.attachmentsDir(page.parentId));
     }
 
     await pool([...byPage.entries()], 4, async ([pageId, blobs]) => {

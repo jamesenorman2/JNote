@@ -245,3 +245,13 @@
   Once a folder is `meta`, a legacy file (an older app version) is only removed, never applied. Crawls apply `.jnote/folders` before legacy files. `_attachments` deliberately stays next to pages (portable relative links).
 - Code: `src/sync/folderDetails.ts` (`FolderDetails`: find/create the dir, apply a downloaded file, push/migrate/trash legacy); `SyncEngine` holds one as `details`.
 - Tests: `FakeDrive.sidecarOf(root, folderId)`; engine.test "folder details move to .jnote/folders".
+
+## Tidy up (v0.6)
+- More → **Tidy up** (`TidyView`, code in `src/tidy/`): reads a private plan from Drive (`.jnote/tidy-plan.json`, shape in `plan.ts`; never in the repo), shows what it would do, applies it in one
+  Dexie transaction with syncing held off (`SyncEngine.exclusive`), and can put it all back (`undoTidy`, kv `tidyUndo`). Without a plan it still finds duplicates and overlaps by comparing note text (`text.ts`).
+- It never deletes: originals of combined notes, second copies, empty "Untitled" notes and emptied folders go to a "Before tidy-up" notebook. Combined notes are NEW pages with their own copies of the files.
+  Notes with pictures only count as the same when the files' contents match. Folders in the plan's `leave` list are not touched or compared.
+- A plan runs once per device; later runs only use its path-based folder rules (for notes imported afterwards).
+- Page moves note down their attachment move first (kv `attachmentMoves`, `flushAttachmentMoves`), so files still follow if the connection drops half-way; `_attachments` folders are made one at a time per folder.
+- **Strays** (`src/store/strays.ts`): pages whose folder no longer exists under that id (an import that broke off). `reattach` joins up ones whose folder only changed id (every push); the importer no longer counts
+  strays or binned pages as "already imported" (that hid 316 notes in December 2026); Tidy up offers to put any left on the device back.

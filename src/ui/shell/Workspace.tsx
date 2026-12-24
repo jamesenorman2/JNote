@@ -26,6 +26,7 @@ import { PageEditor } from '../editor/PageEditor';
 import { ImportView } from '../panels/ImportView';
 import { FindView } from '../panels/FindView';
 import { BinView } from '../panels/BinView';
+import { TidyView } from '../panels/TidyView';
 import { HistoryView } from '../panels/HistoryView';
 import { MoveDialog } from '../library/MoveDialog';
 import { CaptureHelp } from '../panels/CaptureHelp';
@@ -83,6 +84,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   const [nav, setNav] = useState<Nav>(loadNav);
   const [importing, setImporting] = useState(false);
   const [showBin, setShowBin] = useState(false);
+  const [tidying, setTidying] = useState(false);
   const [moving, setMoving] = useState(false);
   const [showCapture, setShowCapture] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
@@ -123,12 +125,12 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   useEffect(() => localStorage.setItem(NAV_KEY, JSON.stringify(nav)), [nav]);
 
   // ---- Back button: step back through pages and close panels, instead of leaving the app ----------------
-  const overlayOpen = !!(palette || find || askOpen || syncOpen || settingsOpen || showBin || importing || showCapture || sharing || historyFor || aiFor || moving);
+  const overlayOpen = !!(palette || find || askOpen || syncOpen || settingsOpen || showBin || tidying || importing || showCapture || sharing || historyFor || aiFor || moving);
   const overlayRef = useRef(false);
   overlayRef.current = overlayOpen;
   const pageKey = r.page ? (r.page.meta?.id ?? r.page.id) : '';
   const closeAll = () => {
-    setPalette(false); setFind(null); setAskOpen(false); setSyncOpen(false); setSettingsOpen(false); setShowBin(false); setImporting(false); setShowCapture(false);
+    setPalette(false); setFind(null); setAskOpen(false); setSyncOpen(false); setSettingsOpen(false); setShowBin(false); setTidying(false); setImporting(false); setShowCapture(false);
     setSharing(null); setHistoryFor(null); setAiFor(null); setMoving(false);
   };
   const closeAllRef = useRef(closeAll);
@@ -313,6 +315,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     { id: 'import', label: 'Import from OneNote', run: () => setImporting(true) },
     { id: 'capture', label: 'Capture from web, phone or email', run: () => setShowCapture(true) },
     { id: 'bin', label: 'Open the Bin', run: () => setShowBin(true) },
+    { id: 'tidy', label: 'Tidy up (folders and duplicates)', run: () => setTidying(true) },
     { id: 'settings', label: 'Settings (layout and navigation)', run: () => setSettingsOpen(true) },
     ...(r.page ? [
       { id: 'pin', label: r.page.meta?.pinned ? 'Unpin this page' : 'Pin this page', run: () => void ws.repo.setPagePinned(r.page!.id, !r.page!.meta?.pinned).then(() => toasts.ok(r.page!.meta?.pinned ? 'Unpinned' : 'Pinned to the top')) },
@@ -433,6 +436,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
           label="More"
           items={[
             { label: 'Tags and to-dos', onClick: () => setFind({ tab: 'tags' }) },
+            { label: 'Tidy up', onClick: () => setTidying(true) },
             { label: 'Bin (deleted items)', onClick: () => setShowBin(true) },
             { label: 'Capture from web, phone or email', onClick: () => setShowCapture(true) },
             { label: 'Import from OneNote', onClick: () => setImporting(true) },
@@ -517,6 +521,12 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
       {showBin && (
         <div className="overlay">
           <BinView ws={ws} onClose={() => setShowBin(false)} />
+        </div>
+      )}
+
+      {tidying && (
+        <div className="overlay">
+          <TidyView ws={ws} session={session} onClose={() => setTidying(false)} />
         </div>
       )}
 

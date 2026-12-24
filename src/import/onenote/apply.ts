@@ -1,3 +1,4 @@
+import { forgetStray, reattach, sortPages } from '../../store/strays';
 import { localId, ulid } from '../../lib/id';
 import { fileNameFromTitle, uniqueName } from '../../model/page';
 import type { PageOrderEntry } from '../../model/sidecar';
@@ -114,12 +115,12 @@ export async function runImport(
     pages: [],
   };
 
-  // Pages brought in by an earlier run are recognised by their OneNote id and left alone.
-  const already = new Set<string>();
-  for (const n of await db.nodes.where('kind').equals('page').toArray().catch(async () => (await db.nodes.toArray()).filter((x) => x.kind === 'page'))) {
-    const oid = n.meta?.onenote_id;
-    if (typeof oid === 'string') already.add(oid);
-  }
+  // Pages brought in by an earlier run are recognised by their OneNote id and left alone, but only if they can actually be
+  // seen in the library: ones cut off from it (an import that broke off, or was then deleted) are brought in again.
+  await reattach(db);
+  const { inLibrary, strays } = await sortPages(db, opts.rootId);
+  const already = new Set(inLibrary.map((n) => n.meta?.onenote_id).filter((x): x is string => typeof x === 'string'));
+  const cutOff = new Map(strays.filter((n) => typeof n.meta?.onenote_id === 'string').map((n) => [n.meta!.onenote_id as string, n]));
 
   let done = 0;
   const bump = (current: string) => opts.onProgress?.({ done, total: report.expectedPages, current });
@@ -191,6 +192,8 @@ export async function runImport(
         await db.nodes.put(node);
         await db.bodies.put({ id: node.id, body, rev: 1 });
       });
+      const old = cutOff.get(ref.id);
+      if (old) await forgetStray(db, old); // the fresh copy takes its place
       order.push({ id: pageId, level: Math.min(ref.level, 2) });
       return { ...base, title: conv.title, status: conv.warnings.length ? 'warnings' : 'ok', warnings: conv.warnings, counts: conv.counts };
     } catch (e) {
