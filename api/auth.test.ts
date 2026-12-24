@@ -6,7 +6,6 @@ const deps = (over: Partial<AuthDeps> = {}): AuthDeps => ({
   exchange: vi.fn(async () => ({ access_token: 'at', expires_in: 3599, refresh_token: 'rt' })),
   refresh: vi.fn(async () => ({ access_token: 'at2', expires_in: 3599 })),
   emailFor: vi.fn(async () => 'me@example.com'),
-  revoke: vi.fn(async () => {}),
   ...over,
 });
 const cookieOf = (res: Response, name: string) =>
@@ -61,7 +60,6 @@ describe('staying signed in (server-side Google sign-in)', () => {
     const { cb } = await signedIn(d);
     expect(cb.headers.get('location')).toBe('/?signin=wrong-account');
     expect(cookieOf(cb, 'jn_rt')).toBeUndefined();
-    expect(d.revoke).toHaveBeenCalledWith('rt');
     const none = await signedIn(deps({ exchange: vi.fn(async () => ({ access_token: 'a', expires_in: 1 })) }));
     expect(none.cb.headers.get('location')).toBe('/?signin=no-refresh');
   });
@@ -94,13 +92,12 @@ describe('staying signed in (server-side Google sign-in)', () => {
     expect((await token(new Request('https://app.test/api/auth/token', { method: 'POST' }), {}, deps())).status).toBe(404);
   });
 
-  it('signing out clears and revokes the token', async () => {
+  it('signing out forgets the token on this device, without cancelling it for the other apps', async () => {
     const { rt } = await signedIn();
-    const d = deps();
-    const res = await logout(new Request('https://app.test/api/auth/logout', { method: 'POST', headers: { cookie: `jn_rt=${encodeURIComponent(rt)}` } }), env, d);
+    const res = await logout(new Request('https://app.test/api/auth/logout', { method: 'POST', headers: { cookie: `jn_rt=${encodeURIComponent(rt)}` } }));
     expect(res.status).toBe(200);
     expect(cookieOf(res, 'jn_rt')).toBe('');
-    expect(d.revoke).toHaveBeenCalledWith('rt');
+    expect(googleDeps()).not.toHaveProperty('revoke');
   });
 
   it('talks to Google\'s token endpoint with a form post', async () => {

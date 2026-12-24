@@ -42,7 +42,6 @@ declare global {
             callback: (r: TokenResponse) => void;
             error_callback?: (e: { type: string; message?: string }) => void;
           }): TokenClient;
-          revoke(token: string, done: () => void): void;
         };
       };
     };
@@ -225,7 +224,7 @@ export class GoogleAuth {
   };
 
   signOut(): void {
-    if (this.token) window.google?.accounts.oauth2.revoke(this.token, () => {});
+    // Never revoked at Google: Brain, Life Timeline and Applewood share this client and would be signed out too.
     if (this.usesServer) void fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
     this.token = null;
     this.expiresAt = 0;

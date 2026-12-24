@@ -32,7 +32,6 @@ export interface AuthDeps {
   refresh: (refreshToken: string, env: { clientId: string; GOOGLE_CLIENT_SECRET: string }) => Promise<Tokens>;
   /** The Google account an access token belongs to (null if the token is not valid). */
   emailFor: (accessToken: string) => Promise<string | null>;
-  revoke?: (token: string) => Promise<void>;
 }
 
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
@@ -127,7 +126,6 @@ export async function callback(req: Request, env: AuthEnv, deps: AuthDeps): Prom
   if (env.ALLOWED_EMAIL?.trim()) {
     const email = await deps.emailFor(t.access_token);
     if (!email || email.toLowerCase() !== env.ALLOWED_EMAIL.trim().toLowerCase()) {
-      await deps.revoke?.(t.refresh_token).catch(() => {});
       return back('wrong-account');
     }
   }
@@ -151,12 +149,12 @@ export async function token(req: Request, env: AuthEnv, deps: AuthDeps): Promise
   }
 }
 
-/** POST /api/auth/logout: forget (and revoke) the refresh token. */
-export async function logout(req: Request, env: AuthEnv, deps: Pick<AuthDeps, 'revoke'>): Promise<Response> {
+/**
+ * POST /api/auth/logout: forget the refresh token on this device. It is never revoked at Google: Brain, Life Timeline
+ * and Applewood share this Google client, and revoking cancels the permission for all of them at once.
+ */
+export async function logout(req: Request): Promise<Response> {
   if (req.method !== 'POST') return json(405, { error: 'POST only' });
-  const sealed = cookies(req)[RT_COOKIE];
-  const rt = sealed && env.JNOTE_SESSION_SECRET ? unseal(sealed, env.JNOTE_SESSION_SECRET) : null;
-  if (rt) await deps.revoke?.(rt).catch(() => {});
   return json(200, { ok: true }, { 'set-cookie': clearCookie(RT_COOKIE) });
 }
 
@@ -178,5 +176,4 @@ export const googleDeps = (fetchImpl: typeof fetch = fetch): Omit<AuthDeps, 'ema
   exchange: (code, redirectUri, env) =>
     tokenRequest({ code, client_id: env.clientId, client_secret: env.GOOGLE_CLIENT_SECRET, redirect_uri: redirectUri, grant_type: 'authorization_code' }, fetchImpl),
   refresh: (rt, env) => tokenRequest({ refresh_token: rt, client_id: env.clientId, client_secret: env.GOOGLE_CLIENT_SECRET, grant_type: 'refresh_token' }, fetchImpl),
-  revoke: async (t) => { await fetchImpl(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(t)}`, { method: 'POST' }); },
 });
