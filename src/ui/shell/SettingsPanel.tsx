@@ -7,6 +7,7 @@ const OPTIONS: Array<{ key: keyof Settings; label: string; hint: string; wide?: 
   { key: 'pageStepping', label: 'Previous and next page', hint: 'Buttons above the page and Alt+↑ / Alt+↓; on a phone, swipe left or right across the page.' },
   { key: 'threeColumns', label: 'Three columns', hint: 'Library (folders only), the folder’s page list, then the page. Wide screens only.', wide: true },
   { key: 'smartLists', label: 'Smart lists', hint: 'Edited today, Open to-dos and Inbox to sort, at the top of the library.' },
+  { key: 'linked', label: 'Linked', hint: 'Under each note: matching handbook pages, the documents behind them, calculators and other notes.' },
 ];
 
 /** Layout choices, kept on this device only. */

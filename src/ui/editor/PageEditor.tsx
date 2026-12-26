@@ -11,6 +11,7 @@ import { TagBar } from './TagBar';
 import { CanvasPage } from './CanvasPage';
 import { parseBoxes } from '../../model/canvas';
 import { dialogs } from '../common/dialogs';
+import { pageIdIn } from '../../links/address';
 
 export function PageEditor({ ws, pageId }: { ws: Workspace; pageId: string }) {
   // One query for both, so the page and its text always belong together (two separate queries can briefly show
@@ -155,6 +156,12 @@ function EditorInner({ ws, pageId, sectionId, title: initialTitle, initialBody, 
       },
       handleClick: (_view, _pos, ev) => {
         const href = (ev.target as HTMLElement).closest?.('a')?.getAttribute('href');
+        const other = href && pageIdIn(href, location.origin); // a link to another note opens it here
+        if (other) {
+          ev.preventDefault();
+          document.dispatchEvent(new CustomEvent('jnote:open-page', { detail: other }));
+          return true;
+        }
         if (!href?.startsWith('_attachments/')) return false;
         ev.preventDefault();
         void openAttachment(href);

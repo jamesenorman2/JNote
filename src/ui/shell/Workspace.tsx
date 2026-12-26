@@ -42,6 +42,9 @@ import { usePageStepping } from '../editor/usePageStepping';
 import { useBackButton } from './useBackButton';
 import { useBackgroundIndexing } from './useBackgroundIndexing';
 import { useSyncGuards } from './useSyncGuards';
+import { useHandbook } from '../editor/useLinks';
+import { LinkedStrip } from '../editor/LinkedStrip';
+import { pageAddress, takeGoto, type Goto } from '../../links/address';
 
 const NAV_KEY = 'jnote.nav2';
 
@@ -113,7 +116,10 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
   };
-  const [palette, setPalette] = useState(false);
+  // Opened from a link in another tool or note: a page to show, or words to search for.
+  const [goto, setGoto] = useState<Goto | null>(takeGoto);
+  const [startSearch] = useState(goto && 'search' in goto ? goto.search : undefined);
+  const [palette, setPalette] = useState(!!startSearch);
   const [mobilePane, setMobilePane] = useState<'pages' | 'editor'>('pages');
 
   const aliases = useLiveQuery(() => ws.db.aliases(), [ws]);
@@ -139,6 +145,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   useBackButton({ pageKey, overlayOpen, closeAll, ix, setNav, setMobilePane });
 
   useBackgroundIndexing(ws, status);
+  const matcher = useHandbook(ws, session, status);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && overlayRef.current && !document.querySelector('.dialog-backdrop, .menu-pop, .lightbox')) {
@@ -282,6 +289,39 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
     setMobilePane('editor');
     setFind(null);
     setAskOpen(false);
+  }
+
+  /** Open a page by its permanent id (the id in links). False if this device does not have it. */
+  async function openByMetaId(metaId: string): Promise<boolean> {
+    const node = await ws.db.nodes.filter((x) => x.kind === 'page' && x.dirty !== 'trash' && (x.meta?.id === metaId || x.id === metaId)).first();
+    if (node) await openPage(node.id);
+    return !!node;
+  }
+  const openByMetaIdRef = useRef(openByMetaId);
+  openByMetaIdRef.current = openByMetaId;
+  const synced = status.state !== 'syncing' && !status.loading;
+  useEffect(() => {
+    if (!goto || !('page' in goto) || !nodes) return;
+    let live = true;
+    void openByMetaIdRef.current(goto.page).then((ok) => {
+      if (!live || (!ok && !synced)) return; // not on this device yet: look again once Drive has been read
+      setGoto(null);
+      if (!ok) toasts.error('That note is not in your library. It may have been deleted.');
+    });
+    return () => { live = false; };
+  }, [goto, nodes, synced]);
+  useEffect(() => {
+    const onLink = (e: Event) => void openByMetaIdRef.current((e as CustomEvent<string>).detail).then((ok) => { if (!ok) toasts.error('That note is not in your library. It may have been deleted.'); });
+    document.addEventListener('jnote:open-page', onLink);
+    return () => document.removeEventListener('jnote:open-page', onLink);
+  }, []);
+  async function copyLink(page: NodeRec) {
+    try {
+      await navigator.clipboard.writeText(pageAddress(location.origin, page.meta?.id ?? page.id));
+      toasts.ok('Link copied. Paste it into another note, or anywhere you want a way back here.');
+    } catch {
+      toasts.error('The link could not be copied. Your browser blocked it.');
+    }
   }
 
   /** The pages of the current page or of a whole folder (sub-folders included), in order, ready to print or share. */
@@ -428,6 +468,8 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
           onOpenPage={(id) => void openPage(id)}
           onOpenFolder={openFolder}
           findFolders={findFolders}
+          handbook={matcher?.index.home}
+          start={startSearch}
         />
         <span className="grow" />
         <SyncBadge status={status} onClick={() => (status.state === 'auth' ? signInAgain() : setSyncOpen((o) => !o))} />
@@ -637,6 +679,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
                       { label: 'Promote to a full page', onClick: () => pageActions('outdent') },
                       { label: 'Move to another folder…', onClick: () => setMoving(true) },
                       { label: r.page.meta?.pinned ? 'Unpin from top' : 'Pin to top', onClick: () => void ws.repo.setPagePinned(r.page!.id, !r.page!.meta?.pinned) },
+                      { label: 'Copy link to this page', onClick: () => void copyLink(r.page!) },
                       'sep',
                       { label: 'Print or save as PDF', onClick: () => void print() },
                       { label: 'Page history and restore', onClick: () => setHistoryFor(r.page!.id) },
@@ -660,7 +703,10 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
             )}
             {colourMenu && <ContextMenu x={colourMenu.x} y={colourMenu.y} items={colourItems(colourMenu.node)} onClose={() => setColourMenu(undefined)} />}
             {r.page ? (
-              <PageEditor key={r.page.meta?.id ?? r.page.id} ws={ws} pageId={r.page.id} />
+              <>
+                <PageEditor key={r.page.meta?.id ?? r.page.id} ws={ws} pageId={r.page.id} />
+                {prefs.linked && <LinkedStrip ws={ws} matcher={matcher} pageId={r.page.id} title={r.page.meta?.title ?? r.page.name} onOpenPage={(id) => void openPage(id)} />}
+              </>
             ) : r.folder && prefs.folderOverview ? (
               <FolderOverview
                 ws={ws}

@@ -255,3 +255,11 @@
 - Page moves note down their attachment move first (kv `attachmentMoves`, `flushAttachmentMoves`), so files still follow if the connection drops half-way; `_attachments` folders are made one at a time per folder.
 - **Strays** (`src/store/strays.ts`): pages whose folder no longer exists under that id (an import that broke off). `reattach` joins up ones whose folder only changed id (every push); the importer no longer counts
   strays or binned pages as "already imported" (that hid 316 notes in December 2026); Tidy up offers to put any left on the device back.
+
+## Links between the tools (v0.7)
+- Addresses: `/?p=<page meta.id>` opens a note, `/?q=<words>` searches (`src/links/address.ts`; kept in sessionStorage through sign-in). Page menu "Copy link to this page"; a link to another note inside a note opens it in place.
+  The Security Handbook, VDA Tool and Blast Calculator link here with `/?q=` and `/capture`: keep both working.
+- **Linked** strip under every note (`LinkedStrip.tsx`, `useLinks.ts`; Settings "Linked"): matching handbook pages, the stored documents behind them, the VDA Tool or Blast Calculator, notes that link here, related notes.
+  `src/links/match.ts` does the matching on the device and stays silent unless the match is strong (personal notes must show nothing: test any change against that).
+- The list of handbook pages and documents is PRIVATE and this repo is public: it is read from the newest `handbook-links-<date>.json` in Drive `0 - Ai Brain/Security-Handbook`
+  (`src/links/handbook.ts`, checked twice a day, kept in kv). It is made by `scripts/build-links.mjs` in the Security-Handbook repo. Tests use invented data only.

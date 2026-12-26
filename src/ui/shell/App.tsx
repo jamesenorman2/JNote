@@ -9,6 +9,7 @@ import { WorkspaceView } from './Workspace';
 import { CaptureView } from '../panels/CaptureView';
 import { parseCapture, type CaptureParams } from '../../capture/clip';
 import { dialogs } from '../common/dialogs';
+import { rememberGoto } from '../../links/address';
 
 const SIGNIN_PROBLEMS: Record<string, string> = {
   cancelled: 'Sign-in was cancelled.',
@@ -17,6 +18,8 @@ const SIGNIN_PROBLEMS: Record<string, string> = {
   'no-refresh': `Google did not give ${APP_NAME} lasting access. Remove ${APP_NAME} under myaccount.google.com → Security → Third-party access, then sign in again.`,
   'wrong-account': 'That Google account is not allowed to use this app.',
 };
+
+rememberGoto(); // before anything tidies the address or leaves for Google's sign-in
 
 export function App() {
   if (!config.googleClientId) {

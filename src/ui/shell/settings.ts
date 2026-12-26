@@ -17,6 +17,8 @@ export interface Settings {
   threeColumns: boolean;
   /** Automatic lists in the library: Edited today, Open to-dos, Inbox to sort. */
   smartLists: boolean;
+  /** Under each note: matching handbook pages, their documents, calculators and related notes. */
+  linked: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -26,6 +28,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pageStepping: true,
   threeColumns: true,
   smartLists: true,
+  linked: true,
 };
 
 const KEY = 'jnote.settings';

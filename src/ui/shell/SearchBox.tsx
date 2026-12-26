@@ -29,12 +29,16 @@ function Marked({ text, terms }: { text: string; terms: string[] }) {
  * (titles, text, tags, folder names and text inside attachments), with the matching words highlighted.
  * Arrow keys move, Enter opens, Esc closes. Start with ">" for commands. Ctrl+K or "/" puts the cursor here.
  */
-export function SearchBox({ ws, commands, open, onOpenChange, onOpenPage, onOpenFolder, findFolders }: {
+export function SearchBox({ ws, commands, open, onOpenChange, onOpenPage, onOpenFolder, findFolders, handbook, start }: {
   ws: Workspace; commands: Command[]; open: boolean; onOpenChange: (open: boolean) => void;
   onOpenPage: (pageNodeId: string) => void; onOpenFolder: (folderId: string) => void;
   findFolders: (q: string) => FolderMatch[];
+  /** The Security Handbook's address, to carry a search over to it. */
+  handbook?: string;
+  /** Words to search for straight away (opened from a link in another tool). */
+  start?: string;
 }) {
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(start ?? '');
   const [at, setAt] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -70,8 +74,9 @@ export function SearchBox({ ws, commands, open, onOpenChange, onOpenPage, onOpen
     const folders: Item[] = findFolders(term).slice(0, 4).map((f) => ({
       key: `f:${f.id}`, kind: 'folder', title: f.name, where: f.where, top: f.top, run: () => onOpenFolder(f.id),
     }));
-    return [...folders, ...pages, ...cmds.slice(0, 3)];
-  }, [q, commands, ws, onOpenPage, onOpenFolder, findFolders, status.indexed]);
+    const over: Item[] = handbook ? [{ key: 'handbook', kind: 'command', title: `Search the handbook for “${q.trim()}”`, hint: 'Opens the handbook', run: () => void window.open(`${handbook}/?q=${encodeURIComponent(q.trim())}`, '_blank', 'noopener') }] : [];
+    return [...folders, ...pages, ...over, ...cmds.slice(0, 3)];
+  }, [q, commands, ws, onOpenPage, onOpenFolder, findFolders, handbook, status.indexed]);
 
   useEffect(() => setAt(0), [q]);
   useEffect(() => { (list.current?.querySelector('[aria-selected="true"]') as HTMLElement | null)?.scrollIntoView({ block: 'nearest' }); }, [at]);
@@ -122,7 +127,7 @@ export function SearchBox({ ws, commands, open, onOpenChange, onOpenPage, onOpen
                   <div className="r-head"><span className="r-kind">{it.top ? 'Notebook' : 'Folder'}</span><span className="r-title"><Marked text={it.title} terms={[q.trim()]} /></span><span className="r-where">{it.where}</span></div>
                 )}
                 {it.kind === 'command' && (
-                  <div className="r-head"><span className="r-kind">Command</span><span className="r-title">{it.title}</span><span className="r-where">{it.hint}</span></div>
+                  <div className="r-head"><span className="r-kind">{it.key === 'handbook' ? 'Handbook' : 'Command'}</span><span className="r-title">{it.title}</span><span className="r-where">{it.hint}</span></div>
                 )}
               </li>
             ))}
